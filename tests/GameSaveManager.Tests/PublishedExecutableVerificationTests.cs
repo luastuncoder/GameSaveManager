@@ -160,4 +160,19 @@ public sealed class PublishedExecutableVerificationTests
             }
         }
     }
+
+    [Fact]
+    public void MainForm_ConfiguresResponsiveDpiScalingAutoScrollCompactMinimumSizeAndWrappingFlows()
+    {
+        var repoRoot = FindRepoRoot();
+        var mainFormPath = Path.Combine(repoRoot, "src", "GameSaveManager.App", "Forms", "MainForm.cs");
+        var source = File.ReadAllText(mainFormPath, Encoding.UTF8);
+
+        Assert.Contains("AutoScaleMode = AutoScaleMode.Dpi", source, StringComparison.Ordinal);
+        Assert.Contains("MinimumSize = new Size(800, 540)", source, StringComparison.Ordinal);
+        Assert.Contains("AutoScroll = true", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("WrapContents = false", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("SizeType.Absolute, 275F", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("SizeType.Absolute, 125F", source, StringComparison.Ordinal);
+    }
 }
