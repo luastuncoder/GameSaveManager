@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+.local/
+.cache/
+.superpowers/
+TestResults/
+*.user
+drive_token.json
+credentials.json
