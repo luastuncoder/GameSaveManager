@@ -11,6 +11,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0D1309E8
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameSaveManager.Tests", "tests\GameSaveManager.Tests\GameSaveManager.Tests.csproj", "{6E37B303-3DE0-4A7A-AB0C-46747C77F614}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameSaveManager.App", "src\GameSaveManager.App\GameSaveManager.App.csproj", "{38C5F87F-2691-47D5-A72C-0A19BC1ED5FD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -28,9 +30,14 @@ Global
 		{6E37B303-3DE0-4A7A-AB0C-46747C77F614}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{6E37B303-3DE0-4A7A-AB0C-46747C77F614}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{6E37B303-3DE0-4A7A-AB0C-46747C77F614}.Release|Any CPU.Build.0 = Release|Any CPU
+		{38C5F87F-2691-47D5-A72C-0A19BC1ED5FD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{38C5F87F-2691-47D5-A72C-0A19BC1ED5FD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{38C5F87F-2691-47D5-A72C-0A19BC1ED5FD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{38C5F87F-2691-47D5-A72C-0A19BC1ED5FD}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{F5B80E04-DDA6-4997-B736-FB0F75DD169B} = {9FAF4D52-A147-4FC6-91FB-BCFC3E970798}
 		{6E37B303-3DE0-4A7A-AB0C-46747C77F614} = {0D1309E8-83A5-4A27-AF33-6AFD2E7FA412}
+		{38C5F87F-2691-47D5-A72C-0A19BC1ED5FD} = {9FAF4D52-A147-4FC6-91FB-BCFC3E970798}
 	EndGlobalSection
 EndGlobal
