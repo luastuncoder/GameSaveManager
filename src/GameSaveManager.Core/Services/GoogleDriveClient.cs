@@ -404,7 +404,10 @@ public sealed class GoogleDriveClient : IGoogleDriveUploader
             $"&code_challenge_method=S256" +
             $"&access_type=offline&prompt=consent";
 
-        var acceptTask = AcceptLoopbackCallbackAsync(listener, state, ct);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromMinutes(3));
+
+        var acceptTask = AcceptLoopbackCallbackAsync(listener, state, timeoutCts.Token);
         await _openBrowserCallback(authUrl).ConfigureAwait(false);
         var authCode = await acceptTask.ConfigureAwait(false);
 
@@ -440,67 +443,89 @@ public sealed class GoogleDriveClient : IGoogleDriveUploader
     private static async Task<string> AcceptLoopbackCallbackAsync(TcpListener listener, string expectedState, CancellationToken ct)
     {
         using var reg = ct.Register(listener.Stop);
-        using var tcpClient = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
-        await using var netStream = tcpClient.GetStream();
-        using var reader = new StreamReader(netStream, Encoding.ASCII, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
 
-        var requestLine = await reader.ReadLineAsync(ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("Received empty OAuth loopback request.");
-
-        // Drain remaining HTTP headers
         while (true)
         {
-            var headerLine = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-            if (string.IsNullOrEmpty(headerLine))
+            using var tcpClient = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
+            await using var netStream = tcpClient.GetStream();
+            using var reader = new StreamReader(netStream, Encoding.ASCII, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+
+            var requestLine = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(requestLine))
             {
-                break;
+                continue; // Speculative browser TCP preconnect closed without request
             }
+
+            // Drain remaining HTTP headers
+            while (true)
+            {
+                var headerLine = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                if (string.IsNullOrEmpty(headerLine))
+                {
+                    break;
+                }
+            }
+
+            var parts = requestLine.Split(' ');
+            if (parts.Length < 2)
+            {
+                continue;
+            }
+
+            var callbackUri = new Uri("http://127.0.0.1" + parts[1]);
+            if (callbackUri.AbsolutePath.Equals("/favicon.ico", StringComparison.OrdinalIgnoreCase))
+            {
+                var notFoundBytes = Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                await netStream.WriteAsync(notFoundBytes, ct).ConfigureAwait(false);
+                await netStream.FlushAsync(ct).ConfigureAwait(false);
+                continue;
+            }
+
+            var queryParams = ParseQueryParameters(callbackUri.Query);
+            if (!queryParams.ContainsKey("code") && !queryParams.ContainsKey("error"))
+            {
+                var ignoredBytes = Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                await netStream.WriteAsync(ignoredBytes, ct).ConfigureAwait(false);
+                await netStream.FlushAsync(ct).ConfigureAwait(false);
+                continue;
+            }
+
+            queryParams.TryGetValue("error", out var oauthError);
+            queryParams.TryGetValue("code", out var code);
+            queryParams.TryGetValue("state", out var returnedState);
+
+            var ok = string.IsNullOrEmpty(oauthError) &&
+                     !string.IsNullOrEmpty(code) &&
+                     string.Equals(returnedState, expectedState, StringComparison.Ordinal);
+
+            var html = ok
+                ? "<html><body style='font-family:sans-serif;padding:2rem;'><h2>GameSaveManager Connected</h2><p>Google Drive authentication succeeded. You may close this tab and return to GameSaveManager.</p></body></html>"
+                : "<html><body style='font-family:sans-serif;padding:2rem;'><h2>Authentication Failed</h2><p>Please return to GameSaveManager and try again.</p></body></html>";
+
+            var htmlBytes = Encoding.UTF8.GetBytes(html);
+            var responseHeader =
+                $"HTTP/1.1 {(ok ? "200 OK" : "400 Bad Request")}\r\n" +
+                "Content-Type: text/html; charset=utf-8\r\n" +
+                $"Content-Length: {htmlBytes.Length}\r\n" +
+                "Connection: close\r\n\r\n";
+
+            var headerBytes = Encoding.ASCII.GetBytes(responseHeader);
+            await netStream.WriteAsync(headerBytes, ct).ConfigureAwait(false);
+            await netStream.WriteAsync(htmlBytes, ct).ConfigureAwait(false);
+            await netStream.FlushAsync(ct).ConfigureAwait(false);
+
+            if (!string.IsNullOrEmpty(oauthError))
+            {
+                throw new InvalidOperationException($"Google OAuth authorization declined or failed: {oauthError}");
+            }
+
+            if (!string.Equals(returnedState, expectedState, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("Google OAuth state mismatch.");
+            }
+
+            return code ?? throw new InvalidOperationException("Google OAuth callback did not contain an authorization code.");
         }
-
-        var parts = requestLine.Split(' ');
-        if (parts.Length < 2)
-        {
-            throw new InvalidOperationException("Malformed OAuth loopback HTTP request line.");
-        }
-
-        var callbackUri = new Uri("http://127.0.0.1" + parts[1]);
-        var queryParams = ParseQueryParameters(callbackUri.Query);
-
-        queryParams.TryGetValue("error", out var oauthError);
-        queryParams.TryGetValue("code", out var code);
-        queryParams.TryGetValue("state", out var returnedState);
-
-        var ok = string.IsNullOrEmpty(oauthError) &&
-                 !string.IsNullOrEmpty(code) &&
-                 string.Equals(returnedState, expectedState, StringComparison.Ordinal);
-
-        var html = ok
-            ? "<html><body style='font-family:sans-serif;padding:2rem;'><h2>GameSaveManager Connected</h2><p>Google Drive authentication succeeded. You may close this tab and return to GameSaveManager.</p></body></html>"
-            : "<html><body style='font-family:sans-serif;padding:2rem;'><h2>Authentication Failed</h2><p>Please return to GameSaveManager and try again.</p></body></html>";
-
-        var htmlBytes = Encoding.UTF8.GetBytes(html);
-        var responseHeader =
-            $"HTTP/1.1 {(ok ? "200 OK" : "400 Bad Request")}\r\n" +
-            "Content-Type: text/html; charset=utf-8\r\n" +
-            $"Content-Length: {htmlBytes.Length}\r\n" +
-            "Connection: close\r\n\r\n";
-
-        var headerBytes = Encoding.ASCII.GetBytes(responseHeader);
-        await netStream.WriteAsync(headerBytes, ct).ConfigureAwait(false);
-        await netStream.WriteAsync(htmlBytes, ct).ConfigureAwait(false);
-        await netStream.FlushAsync(ct).ConfigureAwait(false);
-
-        if (!string.IsNullOrEmpty(oauthError))
-        {
-            throw new InvalidOperationException($"Google OAuth authorization declined or failed: {oauthError}");
-        }
-
-        if (!string.Equals(returnedState, expectedState, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("Google OAuth state mismatch.");
-        }
-
-        return code ?? throw new InvalidOperationException("Google OAuth callback did not contain an authorization code.");
     }
 
     private static Dictionary<string, string> ParseQueryParameters(string query)

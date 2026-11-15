@@ -222,9 +222,10 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 9,
+            RowCount = 10,
             AutoSize = true
         };
+        editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
         var lblEditorHeader = new Label
         {
@@ -236,11 +237,11 @@ public sealed class MainForm : Form
         };
 
         var lblName = CreateFieldLabel("Game Display Name (e.g., Spider-Man Remastered):");
-        _txtDisplayName.Dock = DockStyle.Top;
+        _txtDisplayName.Dock = DockStyle.Fill;
         _txtDisplayName.PlaceholderText = "Spider-Man Remastered";
 
         var lblSavePath = CreateFieldLabel(@"Source Save Folder Path (supports %USERPROFILE%, %APPDATA%, %LOCALAPPDATA%):");
-        _txtSaveFolderPath.Dock = DockStyle.Top;
+        _txtSaveFolderPath.Dock = DockStyle.Fill;
         _txtSaveFolderPath.PlaceholderText = @"%USERPROFILE%\Documents\Marvel's Spider-Man Remastered\76561197960287930";
 
         _lblResolvedSavePath.AutoSize = true;
@@ -261,7 +262,7 @@ public sealed class MainForm : Form
         pathButtonsFlow.Controls.AddRange([_btnBrowseSaveFolder, _btnUsePortableVar, _btnOpenSaveFolder]);
 
         var lblDriveUrl = CreateFieldLabel("Target Google Drive Folder URL:");
-        _txtDriveUrl.Dock = DockStyle.Top;
+        _txtDriveUrl.Dock = DockStyle.Fill;
         _txtDriveUrl.PlaceholderText = "https://drive.google.com/drive/folders/...";
 
         var driveFooterPanel = new FlowLayoutPanel

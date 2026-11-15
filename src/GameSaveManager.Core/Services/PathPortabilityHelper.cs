@@ -218,14 +218,19 @@ public static partial class PathPortabilityHelper
 
             if (Regex.IsMatch(path.Trim(), @"^[A-Za-z]:"))
             {
-                return path.Trim().Replace('/', '\\').TrimEnd('\\');
+                if (OperatingSystem.IsWindows())
+                {
+                    return Path.GetFullPath(path.Trim()).TrimEnd('\\', '/');
+                }
+
+                return CollapseWindowsDriveSegments(path.Trim());
             }
 
             return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
 
         var canonicalTarget = NormalizeCanonical(rawTrimmed);
-        if (string.IsNullOrEmpty(canonicalTarget))
+        if (string.IsNullOrEmpty(canonicalTarget) || Regex.IsMatch(canonicalTarget, @"^[A-Za-z]:$"))
         {
             reason = "Target save folder cannot be a root directory.";
             return true;
@@ -327,5 +332,35 @@ public static partial class PathPortabilityHelper
         {
             return false;
         }
+    }
+
+    private static string CollapseWindowsDriveSegments(string winPath)
+    {
+        var normalized = winPath.Replace('/', '\\');
+        var drive = normalized[..2];
+        var remainder = normalized[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        var stack = new List<string>();
+
+        foreach (var part in remainder)
+        {
+            if (part == ".")
+            {
+                continue;
+            }
+
+            if (part == "..")
+            {
+                if (stack.Count > 0)
+                {
+                    stack.RemoveAt(stack.Count - 1);
+                }
+            }
+            else
+            {
+                stack.Add(part);
+            }
+        }
+
+        return stack.Count == 0 ? drive : drive + "\\" + string.Join("\\", stack);
     }
 }

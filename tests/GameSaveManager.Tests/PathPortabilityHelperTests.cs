@@ -81,6 +81,27 @@ public sealed class PathPortabilityHelperTests
     }
 
     [Fact]
+    public void IsDangerousRestoreTarget_BlocksWindowsDotDotTraversalResolvingBackToProtectedDocuments()
+    {
+        var winEnv = new EnvironmentPaths(
+            UserProfile: @"C:\Users\kiosk",
+            Documents: @"C:\Users\kiosk\Documents",
+            Desktop: @"C:\Users\kiosk\Desktop",
+            Downloads: @"C:\Users\kiosk\Downloads",
+            AppData: @"C:\Users\kiosk\AppData\Roaming",
+            LocalAppData: @"C:\Users\kiosk\AppData\Local",
+            SavedGames: @"C:\Users\kiosk\Saved Games",
+            WindowsDir: @"C:\Windows",
+            ProgramFiles: @"C:\Program Files",
+            ProgramFilesX86: @"C:\Program Files (x86)");
+
+        Assert.True(PathPortabilityHelper.IsDangerousRestoreTarget(
+            @"C:\Users\kiosk\Documents\SpiderMan\..",
+            winEnv,
+            out _));
+    }
+
+    [Fact]
     public void ResolveWritableDirectory_FallsBackWhenPreferredParentIsReadOnly()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "gsm_write_test_" + Guid.NewGuid().ToString("N"));

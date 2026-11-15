@@ -124,6 +124,43 @@ public sealed class GoogleDriveAndAutoBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task GoogleDriveClient_LoopbackOAuthPkce_IgnoresFaviconPreRequestBeforeCallback()
+    {
+        var handler = new FakeHttpHandler(_ => Task.FromResult(JsonResponse(HttpStatusCode.OK, """
+        {
+          "access_token": "tok_after_favicon",
+          "refresh_token": "ref_after_favicon",
+          "expires_in": 3600
+        }
+        """)));
+
+        using var apiHttpClient = new HttpClient(handler);
+        using var browserSimClient = new HttpClient();
+
+        var client = new GoogleDriveClient(
+            apiHttpClient,
+            _credentialsPath,
+            _tokenCachePath,
+            async authUrl =>
+            {
+                var uri = new Uri(authUrl);
+                var query = HttpUtility.ParseQueryString(uri.Query);
+                var redirectUri = query["redirect_uri"]!;
+                var state = query["state"]!;
+
+                // Simulate browser requesting /favicon.ico before or alongside OAuth redirect
+                var favResp = await browserSimClient.GetAsync($"{redirectUri.TrimEnd('/')}/favicon.ico");
+                Assert.Equal(HttpStatusCode.NotFound, favResp.StatusCode);
+
+                var callbackResponse = await browserSimClient.GetAsync($"{redirectUri}?code=code_after_fav&state={Uri.EscapeDataString(state)}");
+                Assert.Equal(HttpStatusCode.OK, callbackResponse.StatusCode);
+            });
+
+        await client.EnsureAuthenticatedAsync();
+        Assert.Contains("tok_after_favicon", File.ReadAllText(_tokenCachePath));
+    }
+
+    [Fact]
     public async Task GoogleDriveClient_RefreshesExpiredToken_MultipartUploads_AndRollingUpsertsWithQuoteEscapingAnd404Fallback()
     {
         // Seed expired cached token with refresh_token
