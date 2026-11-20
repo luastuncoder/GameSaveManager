@@ -175,4 +175,41 @@ public sealed class PublishedExecutableVerificationTests
         Assert.DoesNotContain("SizeType.Absolute, 275F", source, StringComparison.Ordinal);
         Assert.DoesNotContain("SizeType.Absolute, 125F", source, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AppSource_UsesCustomKioskPickerDragDropAndSafeExplorerFallbackWithoutRestrictedShellDialogs()
+    {
+        var repoRoot = FindRepoRoot();
+        var appDir = Path.Combine(repoRoot, "src", "GameSaveManager.App");
+        var csFiles = Directory.EnumerateFiles(appDir, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) &&
+                        !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        Assert.NotEmpty(csFiles);
+
+        string[] forbiddenShellDialogs =
+        [
+            "FolderBrowserDialog",
+            "OpenFileDialog",
+            "SaveFileDialog"
+        ];
+
+        foreach (var file in csFiles)
+        {
+            var text = File.ReadAllText(file, Encoding.UTF8);
+            foreach (var dialogType in forbiddenShellDialogs)
+            {
+                Assert.DoesNotContain(dialogType, text, StringComparison.Ordinal);
+            }
+        }
+
+        var mainFormPath = Path.Combine(appDir, "Forms", "MainForm.cs");
+        var mainFormSource = File.ReadAllText(mainFormPath, Encoding.UTF8);
+
+        Assert.Contains("AllowDrop = true", mainFormSource, StringComparison.Ordinal);
+        Assert.Contains("_txtSaveFolderPath.AllowDrop = true", mainFormSource, StringComparison.Ordinal);
+        Assert.Contains("_btnRestoreNow.AllowDrop = true", mainFormSource, StringComparison.Ordinal);
+        Assert.Contains("CustomPathPickerDialog", mainFormSource, StringComparison.Ordinal);
+    }
 }

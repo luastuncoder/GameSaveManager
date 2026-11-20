@@ -115,6 +115,7 @@ public sealed class MainForm : Form
 
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
+        AllowDrop = true;
         Text = "GameSaveManager — Portable Cloud Save Backup & Restore";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(800, 540);
@@ -297,7 +298,7 @@ public sealed class MainForm : Form
         _txtDisplayName.Margin = new Padding(0, 0, 0, 2);
         _txtDisplayName.PlaceholderText = "Spider-Man Remastered";
 
-        var lblSavePath = CreateFieldLabel(@"Source Save Folder Path (%USERPROFILE%, %APPDATA%, %LOCALAPPDATA%):");
+        var lblSavePath = CreateFieldLabel(@"Source Save Folder Path (%USERPROFILE%, %APPDATA%, %LOCALAPPDATA% — or drag folder here):");
         var saveInputRow = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -309,9 +310,11 @@ public sealed class MainForm : Form
         saveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         saveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
+        _txtSaveFolderPath.AllowDrop = true;
         _txtSaveFolderPath.Dock = DockStyle.Fill;
         _txtSaveFolderPath.Margin = new Padding(0, 1, 6, 1);
         _txtSaveFolderPath.PlaceholderText = @"%USERPROFILE%\Documents\Marvel's Spider-Man Remastered\76561197960287930";
+        _toolTip.SetToolTip(_txtSaveFolderPath, "Type, browse, or drag-and-drop a game save folder directly onto this box.");
         ConfigureSecondaryButton(_btnBrowseSaveFolder, "Browse Folder...");
         _btnBrowseSaveFolder.Margin = Padding.Empty;
         saveInputRow.Controls.Add(_txtSaveFolderPath, 0, 0);
@@ -483,8 +486,10 @@ public sealed class MainForm : Form
 
         ConfigurePrimaryHeroButton(_btnBackupNow, "ONE-CLICK BACKUP (.ZIP + DRIVE)", Color.FromArgb(22, 163, 74));
         _btnBackupNow.Margin = new Padding(0, 0, 5, 0);
-        ConfigurePrimaryHeroButton(_btnRestoreNow, "ONE-CLICK RESTORE (FROM .ZIP)...", Color.FromArgb(37, 99, 235));
+        ConfigurePrimaryHeroButton(_btnRestoreNow, "ONE-CLICK RESTORE (PICK OR DROP .ZIP)", Color.FromArgb(37, 99, 235));
+        _btnRestoreNow.AllowDrop = true;
         _btnRestoreNow.Margin = new Padding(5, 0, 0, 0);
+        _toolTip.SetToolTip(_btnRestoreNow, "Click to pick a .zip archive via the kiosk-safe picker, or drag-and-drop a .zip file directly onto this button.");
 
         _bigButtonsGrid.Controls.Add(_btnBackupNow, 0, 0);
         _bigButtonsGrid.Controls.Add(_btnRestoreNow, 1, 0);
@@ -591,6 +596,15 @@ public sealed class MainForm : Form
         _rightWorkspaceScrollPanel.ClientSizeChanged += (_, _) => SyncRightWorkspaceScrollLayout();
         _rightWorkspaceScrollPanel.Layout += (_, _) => SyncRightWorkspaceScrollLayout();
 
+        DragEnter += (_, e) => HandleSurfaceDragEnter(e, DropTargetSurface.MainWindow);
+        DragDrop += async (_, e) => await HandleSurfaceDragDropAsync(e, DropTargetSurface.MainWindow);
+
+        _txtSaveFolderPath.DragEnter += (_, e) => HandleSurfaceDragEnter(e, DropTargetSurface.SaveFolderPathBox);
+        _txtSaveFolderPath.DragDrop += async (_, e) => await HandleSurfaceDragDropAsync(e, DropTargetSurface.SaveFolderPathBox);
+
+        _btnRestoreNow.DragEnter += (_, e) => HandleSurfaceDragEnter(e, DropTargetSurface.RestoreButton);
+        _btnRestoreNow.DragDrop += async (_, e) => await HandleSurfaceDragDropAsync(e, DropTargetSurface.RestoreButton);
+
         _lstProfiles.SelectedIndexChanged += (_, _) =>
         {
             if (_suppressUiEvents)
@@ -677,7 +691,11 @@ public sealed class MainForm : Form
                 tokenPath,
                 url =>
                 {
-                    WindowsShellLauncher.OpenUrlInDefaultBrowser(url);
+                    var launchResult = WindowsShellLauncher.TryOpenUrlInDefaultBrowser(url);
+                    if (!launchResult.Launched)
+                    {
+                        AppendLog(launchResult.UserStatusMessage);
+                    }
                     return Task.CompletedTask;
                 });
 
@@ -955,30 +973,66 @@ public sealed class MainForm : Form
         profile.GoogleDriveFolderUrl = _txtDriveUrl.Text.Trim();
     }
 
+    private void HandleSurfaceDragEnter(DragEventArgs e, DropTargetSurface surface)
+    {
+        if (e.Data?.GetDataPresent(DataFormats.FileDrop) != true)
+        {
+            e.Effect = DragDropEffects.None;
+            return;
+        }
+
+        var droppedPaths = e.Data.GetData(DataFormats.FileDrop) as string[];
+        var classification = DragDropPayloadClassifier.Classify(droppedPaths, surface, _isBusy);
+        e.Effect = classification.Action != DragDropActionKind.None
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+    }
+
+    private async Task HandleSurfaceDragDropAsync(DragEventArgs e, DropTargetSurface surface)
+    {
+        if (e.Data?.GetDataPresent(DataFormats.FileDrop) != true)
+        {
+            return;
+        }
+
+        var droppedPaths = e.Data.GetData(DataFormats.FileDrop) as string[];
+        var classification = DragDropPayloadClassifier.Classify(droppedPaths, surface, _isBusy);
+
+        switch (classification.Action)
+        {
+            case DragDropActionKind.SetSaveFolderPath:
+                _txtSaveFolderPath.Text = classification.TargetFullPath;
+                SaveCurrentProfileEditsQuietlyIfValid();
+                PersistStoreQuietly();
+                _lblConfigStatus.Text = $"Save Folder Set: {classification.TargetFullPath}";
+                AppendLog($"Populated Source Save Folder Path from dropped folder: '{classification.TargetFullPath}' (click 'Use %USERPROFILE%' anytime for cross-VM portability).");
+                break;
+
+            case DragDropActionKind.RestoreBackupZip:
+                await ExecuteRestoreFromZipAsync(classification.TargetFullPath);
+                break;
+
+            case DragDropActionKind.ImportProfilesConfig:
+                ImportConfigFromFilePath(classification.TargetFullPath);
+                break;
+        }
+    }
+
     private void BrowseForSaveFolder()
     {
-        using var dialog = new FolderBrowserDialog
-        {
-            Description = "Select the game's save folder",
-            UseDescriptionForTitle = true,
-            ShowNewFolderButton = true
-        };
-
-        var currentExpanded = PathPortabilityHelper.ExpandPath(_txtSaveFolderPath.Text);
-        if (!string.IsNullOrEmpty(currentExpanded) && Directory.Exists(currentExpanded))
-        {
-            dialog.InitialDirectory = currentExpanded;
-        }
-        else if (Directory.Exists(_envPaths.Documents))
-        {
-            dialog.InitialDirectory = _envPaths.Documents;
-        }
+        using var dialog = new CustomPathPickerDialog(
+            CustomPickerMode.SelectFolder,
+            "Select Game Save Folder (Kiosk-Safe Browser)",
+            _txtSaveFolderPath.Text,
+            _envPaths,
+            _preferredBackupsDir);
 
         if (dialog.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dialog.SelectedPath))
         {
             _txtSaveFolderPath.Text = PathPortabilityHelper.ConvertToPortableUserProfilePath(dialog.SelectedPath, _envPaths.UserProfile);
             SaveCurrentProfileEditsQuietlyIfValid();
             PersistStoreQuietly();
+            AppendLog($"Selected save folder via kiosk-safe browser: '{_txtSaveFolderPath.Text}'.");
         }
     }
 
@@ -993,27 +1047,25 @@ public sealed class MainForm : Form
 
     private void OpenCurrentSaveFolder()
     {
-        try
+        var expanded = PathPortabilityHelper.ExpandPath(_txtSaveFolderPath.Text);
+        var handoff = WindowsShellLauncher.TryOpenFolderInExplorer(expanded);
+        if (!handoff.Launched && !string.IsNullOrEmpty(handoff.FullTargetPath))
         {
-            var expanded = PathPortabilityHelper.ExpandPath(_txtSaveFolderPath.Text);
-            WindowsShellLauncher.OpenFolderInExplorer(expanded);
+            _lblConfigStatus.Text = $"Save Folder: {handoff.FullTargetPath}";
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, "Open Save Folder", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
+
+        AppendLog(handoff.UserStatusMessage);
     }
 
     private void OpenCurrentDriveUrl()
     {
-        try
+        var handoff = WindowsShellLauncher.TryOpenUrlInDefaultBrowser(_txtDriveUrl.Text);
+        if (!handoff.Launched && !string.IsNullOrEmpty(handoff.FullTargetPath))
         {
-            WindowsShellLauncher.OpenUrlInDefaultBrowser(_txtDriveUrl.Text);
+            _lblConfigStatus.Text = $"Drive URL: {handoff.FullTargetPath}";
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, "Open Google Drive URL", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
+
+        AppendLog(handoff.UserStatusMessage);
     }
 
     private void ExportConfigAndHighlight()
@@ -1024,8 +1076,16 @@ public sealed class MainForm : Form
             var savedPath = ProfileStoreService.Save(_store, _baseDir, _envPaths.Desktop);
             _activeConfigPath = savedPath;
             _lblConfigStatus.Text = $"Config: Exported ({savedPath})";
-            WindowsShellLauncher.HighlightFileInExplorer(savedPath);
-            AppendLog($"Exported profiles.json to '{savedPath}' and highlighted it in Explorer for Google Drive upload.");
+
+            var handoff = WindowsShellLauncher.TryHighlightFileInExplorer(savedPath);
+            if (handoff.Launched)
+            {
+                AppendLog($"Exported profiles.json to '{savedPath}' and highlighted it in Explorer for Google Drive upload.");
+            }
+            else
+            {
+                AppendLog($"Exported profiles.json to '{savedPath}'. {handoff.UserStatusMessage}");
+            }
         }
         catch (Exception ex)
         {
@@ -1035,34 +1095,35 @@ public sealed class MainForm : Form
 
     private void ImportConfigFromDialog()
     {
-        using var dialog = new OpenFileDialog
-        {
-            Title = "Import profiles.json Configuration",
-            Filter = "JSON Config (profiles.json;*.json)|profiles.json;*.json|All Files (*.*)|*.*",
-            CheckFileExists = true
-        };
+        using var dialog = new CustomPathPickerDialog(
+            CustomPickerMode.SelectJsonConfigFile,
+            "Import profiles.json Configuration (Kiosk-Safe Browser)",
+            _envPaths.Downloads,
+            _envPaths,
+            _preferredBackupsDir);
 
-        if (Directory.Exists(_envPaths.Downloads))
-        {
-            dialog.InitialDirectory = _envPaths.Downloads;
-        }
-
-        if (dialog.ShowDialog(this) != DialogResult.OK)
+        if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
         {
             return;
         }
 
+        ImportConfigFromFilePath(dialog.SelectedPath);
+    }
+
+    private void ImportConfigFromFilePath(string filePath)
+    {
         try
         {
-            var imported = ProfileStoreService.ImportFromFile(dialog.FileName);
+            var imported = ProfileStoreService.ImportFromFile(filePath);
             _store = imported;
             _activeConfigPath = ProfileStoreService.Save(_store, _baseDir, _envPaths.Desktop);
             _lblConfigStatus.Text = $"Config: Imported ({_activeConfigPath})";
             BindStoreToControls();
-            AppendLog($"Imported {_store.Profiles.Count} game profile(s) from '{dialog.FileName}'.");
+            AppendLog($"Imported {_store.Profiles.Count} game profile(s) from '{filePath}'.");
         }
         catch (Exception ex)
         {
+            AppendLog($"Config import failed for '{filePath}': {ex.Message}");
             MessageBox.Show(this, $"Failed to import configuration:\n{ex.Message}", "Import Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -1450,19 +1511,24 @@ public sealed class MainForm : Form
                 }
             }
 
-            // Zero-Setup Hybrid Mode handoff: open Drive URL + highlight zip in Explorer
+            // Zero-Setup Hybrid Mode handoff: open Drive URL + highlight zip in Explorer (with safe fallback if Explorer is restricted)
             if (GoogleDriveUrlParser.IsSafeBrowserHttpUrl(profileSnapshot.GoogleDriveFolderUrl))
             {
-                WindowsShellLauncher.OpenUrlInDefaultBrowser(profileSnapshot.GoogleDriveFolderUrl);
-                AppendLog($"Opened Google Drive folder URL in browser: {profileSnapshot.GoogleDriveFolderUrl}");
+                var browserHandoff = WindowsShellLauncher.TryOpenUrlInDefaultBrowser(profileSnapshot.GoogleDriveFolderUrl);
+                AppendLog(browserHandoff.UserStatusMessage);
             }
             else
             {
-                AppendLog("Note: No valid https:// Google Drive URL set — opened Explorer with backup .zip selected.");
+                AppendLog("Note: No valid https:// Google Drive URL set — skipping browser launch.");
             }
 
-            WindowsShellLauncher.HighlightFileInExplorer(backup.ZipFilePath);
-            AppendLog("Opened Windows File Explorer with the backup .zip pre-selected for drag-and-drop.");
+            var explorerHandoff = WindowsShellLauncher.TryHighlightFileInExplorer(backup.ZipFilePath);
+            if (!explorerHandoff.Launched)
+            {
+                _lblConfigStatus.Text = $"Backup Ready: {backup.ZipFilePath}";
+            }
+
+            AppendLog(explorerHandoff.UserStatusMessage);
         }
         catch (Exception ex)
         {
@@ -1497,26 +1563,55 @@ public sealed class MainForm : Form
             return;
         }
 
-        using var openDialog = new OpenFileDialog
-        {
-            Title = $"Select Backup .zip to Restore for {profile.DisplayName}",
-            Filter = "Zip Backup Archives (*.zip)|*.zip|All Files (*.*)|*.*",
-            CheckFileExists = true
-        };
+        using var picker = new CustomPathPickerDialog(
+            CustomPickerMode.SelectZipFile,
+            $"Select Backup .zip to Restore for {profile.DisplayName} (Kiosk-Safe Browser)",
+            _envPaths.Downloads,
+            _envPaths,
+            _preferredBackupsDir);
 
-        if (Directory.Exists(_envPaths.Downloads))
+        if (picker.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(picker.SelectedPath))
         {
-            openDialog.InitialDirectory = _envPaths.Downloads;
+            return;
         }
 
-        if (openDialog.ShowDialog(this) != DialogResult.OK)
+        await ExecuteRestoreFromZipAsync(picker.SelectedPath);
+    }
+
+    private async Task ExecuteRestoreFromZipAsync(string zipFile)
+    {
+        if (_isBusy)
         {
+            return;
+        }
+
+        if (!SaveCurrentProfileEdits(logConfirmation: false))
+        {
+            return;
+        }
+
+        var profile = GetSelectedProfile();
+        if (profile is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(zipFile) || !File.Exists(zipFile))
+        {
+            MessageBox.Show(this, $"Backup archive was not found:\n{zipFile}", "Archive Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var expandedTarget = PathPortabilityHelper.ExpandPath(profile.SourceSaveFolderPath);
+        if (PathPortabilityHelper.IsDangerousRestoreTarget(expandedTarget, _envPaths, out var dangerReason))
+        {
+            MessageBox.Show(this, dangerReason, "Unsafe Save Folder Path", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
         var confirm = MessageBox.Show(
             this,
-            $"Restore '{Path.GetFileName(openDialog.FileName)}' into:\n{expandedTarget}\n\nSafe Clean Replace will snapshot any existing files in that folder to Backups\\ before clearing stale autosaves and extracting.",
+            $"Restore '{Path.GetFileName(zipFile)}' into:\n{expandedTarget}\n\nSafe Clean Replace will snapshot any existing files in that folder to Backups\\ before clearing stale autosaves and extracting.",
             "Confirm One-Click Restore",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
@@ -1530,7 +1625,6 @@ public sealed class MainForm : Form
         SetBusyState(true);
         try
         {
-            var zipFile = openDialog.FileName;
             var profileSnapshot = profile.Clone();
             AppendLog($"Restoring '{Path.GetFileName(zipFile)}' into '{expandedTarget}'...");
 
