@@ -59,11 +59,17 @@ export PATH="/home/user/.local/dotnet:$PATH" DOTNET_ROOT=/home/user/.local/dotne
   DOTNET_CLI_HOME=/home/user/.cache/dotnet_home DOTNET_CLI_TELEMETRY_OPTOUT=1 \
   DOTNET_NOLOGO=1 NUGET_PACKAGES=/home/user/.cache/nuget TMPDIR=/home/user/.cache/tmp
 dotnet build src/GameSaveManager.App/GameSaveManager.App.csproj -c Release -warnaserror
-dotnet test GameSaveManager.sln
+
+# IMPORTANT ORDER: publish BEFORE running the full suite.
+# PublishedExecutableVerificationTests asserts publish/GameSaveManager.exe exists
+# (the 69 MB artifact is gitignored by design), so on a fresh clone the suite is
+# 95/96 until the publish step below has run. That failure is EXPECTED, not a bug.
 rm -f publish/GameSaveManager.exe
 dotnet publish src/GameSaveManager.App/GameSaveManager.App.csproj -c Release -r win-x64 \
   --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o publish
+
+dotnet test GameSaveManager.sln   # now 96/96
 ```
 Binary checks: PE machine `0x8664`; search `asInvoker` across the WHOLE file (compressed
 layout puts it past ~9 MB — a 400 KB prefix probe gives a false negative); ICO bytes in
