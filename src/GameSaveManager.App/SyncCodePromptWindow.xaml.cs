@@ -37,6 +37,7 @@ public partial class SyncCodePromptWindow : Window
             Close();
         };
         BtnCancel.Click += (_, _) => Close();
+        WindowChromeBehaviors.Attach(this, TitleBarCaption, BtnMinimizeWin, BtnMaximizeWin, BtnCloseWin);
 
         Loaded += (_, _) =>
         {

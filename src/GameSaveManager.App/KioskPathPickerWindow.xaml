@@ -4,11 +4,44 @@
         Title="Kiosk-Safe Browser"
         Width="760" Height="540" MinWidth="560" MinHeight="420"
         WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        Icon="pack://application:,,,/GameSaveManager.ico"
         Background="{StaticResource CanvasBrush}"
         FontFamily="{StaticResource LauncherFontFamily}"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
-    <Grid Margin="14">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="32" ResizeBorderThickness="6" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Custom caption: WindowChrome drag + double-click; buttons are chrome-hit-test-visible -->
+        <Border Grid.Row="0" x:Name="TitleBarCaption" Background="{StaticResource CardBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+            <Grid Height="32">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Image Source="pack://application:,,,/GameSaveManager.ico" Width="14" Height="14"
+                           VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                               FontSize="12" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                            WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button x:Name="BtnMinimizeWin" Content="─" Style="{StaticResource CaptionButtonStyle}" ToolTip="Minimize"/>
+                    <Button x:Name="BtnMaximizeWin" Content="□" Style="{StaticResource CaptionButtonStyle}" ToolTip="Maximize"/>
+                    <Button x:Name="BtnCloseWin" Content="✕" Style="{StaticResource CaptionCloseButtonStyle}" ToolTip="Close (Esc)"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -35,7 +68,7 @@
         </Grid>
 
         <!-- Listing -->
-        <Border Grid.Row="2" Background="{StaticResource CardColor}"
+        <Border Grid.Row="2" Background="{StaticResource CardBrush}"
                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8">
             <ListBox x:Name="ListEntries"
                      Background="Transparent"
@@ -64,6 +97,7 @@
                     Style="{StaticResource CompactButtonStyle}" Margin="0,0,10,0" MinWidth="90"/>
             <Button Grid.Column="2" x:Name="BtnConfirm" Content="Select"
                     Style="{StaticResource GamingButtonStyle}" FontSize="12" Padding="16,7" MinWidth="110"/>
+        </Grid>
         </Grid>
     </Grid>
 </Window>

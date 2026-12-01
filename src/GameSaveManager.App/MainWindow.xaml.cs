@@ -71,6 +71,13 @@ public partial class MainWindow : Window
 
         SizeChanged += (_, _) => ClampSidebarColumn();
 
+        // Custom title-bar chrome (WindowChrome provides native drag/resize/snap;
+        // these handlers cover the buttons and a defensive DragMove fallback).
+        BtnMinimizeWin.Click += (_, _) => WindowState = WindowState.Minimized;
+        BtnMaximizeWin.Click += (_, _) => ToggleMaximize();
+        BtnCloseWin.Click += (_, _) => Close();
+        StateChanged += (_, _) => UpdateMaximizeButtonGlyph();
+
         WireEvents();
         InitializeControlState();
     }
@@ -79,6 +86,7 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         WpfDarkTitleBarHelper.ApplyDarkTitleBar(this);
+        RunStartupStep("Clamping window to the on-screen work area", ClampWindowToWorkArea);
         ApplySidebarClamp();
 
         // Configuration runs only after the window source (and the win32 handle)
@@ -108,6 +116,46 @@ public partial class MainWindow : Window
             SidebarColumn.Width = new GridLength(target);
         }
     }
+
+    #region Custom title-bar chrome (crash-log #4)
+
+    /// <summary>
+    /// Crash-log #4: at 150% DPI the 1080x700 DIP window is 1620x1050 physical px —
+    /// wider than the monitor, pushing the caption buttons and resize borders
+    /// off-screen. Center on the primary work area, clamp size and position into
+    /// the virtual desktop BEFORE the window is shown, and relax the minimum
+    /// constraints when the display itself is smaller than the design size.
+    /// </summary>
+    private void ClampWindowToWorkArea()
+    {
+        var work = SystemParameters.WorkArea;
+        Width = Math.Min(Width, work.Width);
+        Height = Math.Min(Height, work.Height);
+        MinWidth = Math.Min(MinWidth, Width);
+        MinHeight = Math.Min(MinHeight, Height);
+
+        Left = work.Left + Math.Max(0, (work.Width - Width) / 2);
+        Top = work.Top + Math.Max(0, (work.Height - Height) / 2);
+
+        // Multi-monitor guard: never rest outside the virtual desktop.
+        var vsLeft = SystemParameters.VirtualScreenLeft;
+        var vsTop = SystemParameters.VirtualScreenTop;
+        var vsRight = vsLeft + SystemParameters.VirtualScreenWidth;
+        var vsBottom = vsTop + SystemParameters.VirtualScreenHeight;
+        Left = Math.Max(vsLeft, Math.Min(Left, vsRight - Width));
+        Top = Math.Max(vsTop, Math.Min(Top, vsBottom - Height));
+    }
+
+    private void TitleBarCaption_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        => WindowChromeBehaviors.CaptionMouseDown(this, e);
+
+    private void ToggleMaximize()
+        => WindowChromeBehaviors.Toggle(this);
+
+    private void UpdateMaximizeButtonGlyph()
+        => BtnMaximizeWin.Content = WindowState == WindowState.Maximized ? "❐" : "□";
+
+    #endregion
 
     private void InitializeControlState()
     {
@@ -367,6 +415,7 @@ public partial class MainWindow : Window
     private void PopulateEditorFromProfile(GameProfile profile)
     {
         LblHeroGameTitle.Text = string.IsNullOrWhiteSpace(profile.DisplayName) ? "(Unnamed Game)" : profile.DisplayName;
+        LblHeroGameTitle.ToolTip = LblHeroGameTitle.Text;
         TxtDisplayName.Text = profile.DisplayName;
         TxtSaveFolderPath.Text = profile.SourceSaveFolderPath;
         TxtDriveUrl.Text = profile.GoogleDriveFolderUrl;
@@ -378,6 +427,7 @@ public partial class MainWindow : Window
     private void ClearEditor()
     {
         LblHeroGameTitle.Text = "Select a game";
+        LblHeroGameTitle.ToolTip = null;
         LblGameStatusPill.Text = "NO GAME SELECTED";
         LblGameStatusPill.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
         TxtDisplayName.Text = string.Empty;
@@ -421,6 +471,7 @@ public partial class MainWindow : Window
             var stats = SaveFolderStatsService.ComputeStats(expanded);
             var lastBackup = ResolveLastBackupUtc(profile);
             LblSaveStats.Text = SaveFolderStatsService.FormatStatsLine(stats, lastBackup);
+            LblSaveStats.ToolTip = LblSaveStats.Text;
         }
         catch
         {
@@ -1055,8 +1106,31 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Tab 3's lower half previously sat as dead space; this summary card surfaces
+    /// live profile / sync / config facts so the tab reads as a real dashboard.
+    /// </summary>
+    private void RefreshSyncSummary()
+    {
+        var selected = GetSelectedProfile();
+        LblSummaryProfiles.Text = _store.Profiles.Count == 0
+            ? "Profiles: none yet — click + Add Game"
+            : $"Profiles: {_store.Profiles.Count}"
+              + (selected is null ? string.Empty : $" • Selected: {selected.DisplayName}");
+
+        LblSummaryLastSync.Text = _store.LastConfigSyncUtc is { } syncUtc
+            ? $"Last config sync: {syncUtc.ToLocalTime():yyyy-MM-dd HH:mm}"
+            : "Last config sync: never";
+
+        LblSummaryConfigPath.Text = string.IsNullOrEmpty(_activeConfigPath)
+            ? "Config: profiles.json not discovered yet"
+            : $"Config: {_activeConfigPath}";
+        LblSummaryConfigPath.ToolTip = string.IsNullOrEmpty(_activeConfigPath) ? null : _activeConfigPath;
+    }
+
     private void UpdateSyncStatusIndicator()
     {
+        RefreshSyncSummary();
         if (_driveClient is null || RbDirectApiMode.IsChecked != true)
         {
             LblSyncStatus.Text = "Hybrid Mode";

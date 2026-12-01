@@ -47,6 +47,7 @@ public partial class KioskPathPickerWindow : Window
         BtnCancel.Click += (_, _) => Close();
         BtnConfirm.Click += (_, _) => ConfirmSelection();
         ListEntries.MouseDoubleClick += ListDoubleClick;
+        WindowChromeBehaviors.Attach(this, TitleBarCaption, BtnMinimizeWin, BtnMaximizeWin, BtnCloseWin);
 
         _currentDirectory = CustomFileSystemBrowserService.ResolveInitialDirectory(initialPath, envPaths, _mode);
         PopulateQuickJump(backupsDir);
