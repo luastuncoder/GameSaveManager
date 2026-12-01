@@ -241,7 +241,7 @@
 
         <!-- ═══════════════ Compact dark button (secondary actions) ═══════════════ -->
         <Style x:Key="CompactButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource CardColorElevated}"/>
+            <Setter Property="Background" Value="{StaticResource CardElevatedBrush}"/>
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -531,7 +531,7 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardColorElevated}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardElevatedBrush}"/>
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                                 <Setter TargetName="Underline" Property="Opacity" Value="1"/>
                             </Trigger>

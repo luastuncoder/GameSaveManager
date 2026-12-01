@@ -18,6 +18,11 @@ public sealed class WpfStartupResilienceTests
     private static string MainWindowXaml => File.ReadAllText(Path.Combine(AppDir, "MainWindow.xaml"), Encoding.UTF8);
     private static string MainWindowCs => File.ReadAllText(Path.Combine(AppDir, "MainWindow.xaml.cs"), Encoding.UTF8);
 
+    private static IEnumerable<string> AllXamlFiles =>
+        Directory.EnumerateFiles(AppDir, "*.xaml", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                     && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
+
     [Fact]
     public void App_RegistersGlobalExceptionHandlers_AndWritesCrashLogWithFallbackChain()
     {
@@ -87,6 +92,63 @@ public sealed class WpfStartupResilienceTests
         Assert.Contains("x:Name=\"ConfigScroll\"", MainWindowXaml, StringComparison.Ordinal);
         Assert.Contains("Style=\"{StaticResource DarkScrollViewerStyle}\"", MainWindowXaml, StringComparison.Ordinal);
         Assert.Equal(4, Regex.Count(MainWindowXaml, "Style=\"\\{StaticResource DarkScrollViewerStyle\\}\""));
+    }
+
+    [Fact]
+    public void XamlResourceReferences_NeverAssignColorResourcesToBrushTypedSlots()
+    {
+        // Crash-log root cause (#FF181F2C is not a valid value for Background):
+        // <Color> resources pushed into Brush-typed slots (Background/Foreground/
+        // BorderBrush/Fill/Stroke) throw at first template application. The ONLY
+        // valid use of a Color resource is composing a brush via <SolidColorBrush
+        // Color="{StaticResource ...}"/>. This scans every XAML file so the whole
+        // bug class is dead, not just each individually-found instance.
+        var colorKeys = new List<string>();
+        foreach (var file in AllXamlFiles)
+        {
+            foreach (Match m in Regex.Matches(File.ReadAllText(file, Encoding.UTF8), "<Color\\s+x:Key=\"([^\"]+)\""))
+            {
+                colorKeys.Add(m.Groups[1].Value);
+            }
+        }
+
+        Assert.True(colorKeys.Count >= 10, "Expected the palette Color resources to exist.");
+        var brushSlotPattern = string.Join("|", colorKeys);
+        var propertyPattern = string.Join("|", colorKeys);
+
+        foreach (var file in AllXamlFiles)
+        {
+            var xaml = File.ReadAllText(file, Encoding.UTF8);
+            var fileName = Path.GetFileName(file);
+
+            // Attribute-syntax brush slots
+            foreach (Match m in Regex.Matches(
+                xaml,
+                $"\\b(?:Background|Foreground|BorderBrush|Fill|Stroke|SelectionBrush|CaretBrush)=\"\\{{(?:Static|Dynamic)Resource\\s+({brushSlotPattern})\""))
+            {
+                Assert.Fail(
+                    $"{fileName}: Color resource '{m.Groups[1].Value}' assigned to a Brush-typed attribute — use the corresponding brush resource.");
+            }
+
+            // Setter syntax (with or without TargetName)
+            foreach (Match m in Regex.Matches(
+                xaml,
+                $"<Setter(?:\\s+TargetName=\"[^\"]+\")?\\s+Property=\"(?:Background|Foreground|BorderBrush|Fill|Stroke)\"\\s+Value=\"[^\"]*({propertyPattern})\""))
+            {
+                Assert.Fail(
+                    $"{fileName}: Setter assigns Color resource '{m.Groups[1].Value}' to a Brush-typed property — use the corresponding brush resource.");
+            }
+        }
+
+        // Completeness: every Color resource must be composed into a brush.
+        var appXaml = File.ReadAllText(Path.Combine(AppDir, "App.xaml"), Encoding.UTF8);
+        foreach (var key in colorKeys)
+        {
+            var pattern = "<SolidColorBrush\\s+x:Key=\"[^\"]+\"\\s+Color=\"[{}]StaticResource " + key + "}\"";
+            Assert.True(
+                Regex.IsMatch(appXaml, pattern),
+                $"Color resource '{key}' has no brush composition in App.xaml.");
+        }
     }
 
     [Fact]
