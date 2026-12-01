@@ -170,15 +170,17 @@ public sealed class PublishedExecutableVerificationTests
         var source = File.ReadAllText(mainFormPath, Encoding.UTF8);
 
         Assert.Contains("AutoScaleMode = AutoScaleMode.Dpi", source, StringComparison.Ordinal);
-        Assert.Contains("MinimumSize = new Size(800, 540)", source, StringComparison.Ordinal);
+        Assert.Contains("MinimumSize = new Size(820, 540)", source, StringComparison.Ordinal);
         Assert.Contains("AutoScroll = true", source, StringComparison.Ordinal);
 
-        // Horizontal flow rows must wrap; only TopDown vertical stacks (title/subtitle)
-        // may opt out. Every non-wrapping flow must therefore be a TopDown stack.
-        var wrapFalseCount = Regex.Count(source, "WrapContents = false");
-        var topDownCount = Regex.Count(source, "FlowDirection = FlowDirection.TopDown");
-        Assert.True(wrapFalseCount > 0, "Expected TopDown header stacks to exist.");
-        Assert.Equal(topDownCount, wrapFalseCount);
+        // Single launcher layout: no size-collapsing flow configs, no absolute
+        // positioning, and no remnants of the removed dual-UI mode system.
+        Assert.DoesNotContain("WrapContents = false", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Location = new Point(", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("UiModeService", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("UiModeSwitcher", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("DarkRadioButton", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("DarkCheckBox", source, StringComparison.Ordinal);
 
         Assert.DoesNotContain("SizeType.Absolute, 275F", source, StringComparison.Ordinal);
         Assert.DoesNotContain("SizeType.Absolute, 125F", source, StringComparison.Ordinal);

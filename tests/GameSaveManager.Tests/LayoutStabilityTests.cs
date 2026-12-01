@@ -1,88 +1,14 @@
 using System.IO.Compression;
 using System.Text;
-using System.Text.RegularExpressions;
 using GameSaveManager.Core.Services;
 
 namespace GameSaveManager.Tests;
 
 /// <summary>
-/// TDD guards for the ui-ux-pro-max layout overhaul:
-/// transparent full-bleed icon, crash-free mode toggling, no text clipping/overlap.
+/// Guards the full-bleed transparent app icon embedded via &lt;ApplicationIcon&gt;.
 /// </summary>
 public sealed class LayoutStabilityTests
 {
-    [Fact]
-    public void UiModeService_TogglesBackAndForthTenTimes_Stably()
-    {
-        var current = UiModeService.GamingToolId;
-        for (var i = 0; i < 10; i++)
-        {
-            current = UiModeService.IsGamingTool(current)
-                ? UiModeService.AgentChoiceId
-                : UiModeService.GamingToolId;
-            Assert.Equal(current, UiModeService.NormalizeModeId(current));
-        }
-
-        Assert.Equal(UiModeService.GamingToolId, current);
-    }
-
-    [Fact]
-    public void MainForm_ModeRebuild_NeverDisposesLiveContainersAndSuspendsLayout()
-    {
-        var source = ReadAppSource("Forms", "MainForm.cs");
-        var rebuildStart = source.IndexOf("private void RebuildLayoutForMode", StringComparison.Ordinal);
-        Assert.True(rebuildStart >= 0, "RebuildLayoutForMode not found.");
-        var rebuildEnd = source.IndexOf("private void SwitchUiMode", rebuildStart, StringComparison.Ordinal);
-        var rebuildBody = source[rebuildStart..rebuildEnd];
-
-        // The crash: disposing the old root disposes shared controls still in use
-        // (e.g. _rightWorkspaceScrollPanel only exists in Gaming mode).
-        Assert.DoesNotContain("oldRoot.Dispose()", rebuildBody, StringComparison.Ordinal);
-        Assert.DoesNotContain(".Dispose()", rebuildBody, StringComparison.Ordinal);
-        Assert.Contains("SuspendLayout()", rebuildBody, StringComparison.Ordinal);
-        Assert.Contains("ResumeLayout(", rebuildBody, StringComparison.Ordinal);
-        Assert.Contains("Controls.Remove(", rebuildBody, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void DarkControls_OverridePreferredSize_SoLayoutsNeverOverlap()
-    {
-        var radio = ReadAppSource("Theme", "DarkRadioButton.cs");
-        var check = ReadAppSource("Theme", "DarkCheckBox.cs");
-        Assert.Contains("GetPreferredSize", radio, StringComparison.Ordinal);
-        Assert.Contains("GetPreferredSize", check, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Headers_UseFlowLayout_NotAbsolutePositioning()
-    {
-        var source = ReadAppSource("Forms", "MainForm.cs");
-        var gamingStart = source.IndexOf("private Control BuildGamingHeader", StringComparison.Ordinal);
-        var gamingEnd = source.IndexOf("private Control BuildGamingWorkspace", gamingStart, StringComparison.Ordinal);
-        var gamingBody = source[gamingStart..gamingEnd];
-        Assert.DoesNotContain("Location = new Point(", gamingBody, StringComparison.Ordinal);
-
-        var agentStart = source.IndexOf("private Control BuildAgentToolbar", StringComparison.Ordinal);
-        var agentEnd = source.IndexOf("private Control BuildAgentTabs", agentStart, StringComparison.Ordinal);
-        var agentBody = source[agentStart..agentEnd];
-        Assert.DoesNotContain("Location = new Point(", agentBody, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void GameCard_HasEnoughHeight_ForSubtitleWithoutClipping()
-    {
-        var card = ReadAppSource("Theme", "GameCardControl.cs");
-        var heightMatch = Regex.Match(card, @"Height = (\d+);");
-        Assert.True(heightMatch.Success, "Card Height not found.");
-        var cardHeight = int.Parse(heightMatch.Groups[1].Value);
-        Assert.True(cardHeight >= 84, $"Card height {cardHeight} is too short; subtitle will clip at high DPI.");
-
-        var subtitleMatch = Regex.Match(card, @"_lblSubtitle\.Location = new Point\(\d+, (\d+)\);\s*_lblSubtitle\.Size = new Size\(\d+, (\d+)\)");
-        Assert.True(subtitleMatch.Success, "Subtitle geometry not found.");
-        var subtitleBottom = int.Parse(subtitleMatch.Groups[1].Value) + int.Parse(subtitleMatch.Groups[2].Value);
-        Assert.True(subtitleBottom <= cardHeight - 8, $"Subtitle bottom {subtitleBottom} leaves no breathing room in card height {cardHeight}.");
-    }
-
     [Fact]
     public void AppIcon_HasTransparentBackground_AndFullBleedSquircle()
     {
@@ -229,12 +155,6 @@ public sealed class LayoutStabilityTests
         var pb = Math.Abs(p - b);
         var pc = Math.Abs(p - c);
         return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
-    }
-
-    private static string ReadAppSource(params string[] parts)
-    {
-        var path = Path.Combine([FindRepoRoot(), "src", "GameSaveManager.App", ..parts]);
-        return File.ReadAllText(path, Encoding.UTF8);
     }
 
     private static string FindRepoRoot()

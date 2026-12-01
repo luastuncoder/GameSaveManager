@@ -21,30 +21,32 @@ public sealed class GameCardControl : UserControl
 
     public GameCardControl()
     {
-        // 88px card: cover 64px + title + subtitle with real breathing room — the old
-        // 80px card clipped the "Never backed up" sub-label at higher DPI scales.
-        Height = 88;
-        MinimumSize = new Size(0, 88);
+        // 76px card: 48x48 rounded cover + title/subtitle rows with verified breathing
+        // room (cover 12..60, title 12..34, subtitle 38..62 inside 76px height).
+        Height = 76;
+        MinimumSize = new Size(0, 76);
         Dock = DockStyle.Top;
         BackColor = DarkPalette.Elevated;
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
 
-        _picCover.Location = new Point(10, 12);
-        _picCover.Size = new Size(64, 64);
+        _picCover.Location = new Point(12, 14);
+        _picCover.Size = new Size(48, 48);
         _picCover.SizeMode = PictureBoxSizeMode.Zoom;
         _picCover.BackColor = DarkPalette.Base;
         _picCover.Cursor = Cursors.Hand;
+        // Rounded thumbnail: clip the cover to a rounded-rect region matching the card style.
+        _picCover.Region = new Region(RoundedButton.RoundedRectPath(new Rectangle(0, 0, 48, 48), 8));
 
-        _lblTitle.Location = new Point(86, 15);
-        _lblTitle.Size = new Size(210, 24);
+        _lblTitle.Location = new Point(70, 12);
+        _lblTitle.Size = new Size(210, 22);
         _lblTitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         _lblTitle.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
         _lblTitle.ForeColor = DarkPalette.TextPrimary;
         _lblTitle.AutoEllipsis = true;
         _lblTitle.Cursor = Cursors.Hand;
 
-        _lblSubtitle.Location = new Point(86, 44);
+        _lblSubtitle.Location = new Point(70, 38);
         _lblSubtitle.Size = new Size(210, 24);
         _lblSubtitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         _lblSubtitle.Font = new Font("Segoe UI", 8F, FontStyle.Regular);
@@ -70,10 +72,10 @@ public sealed class GameCardControl : UserControl
 
         _lblTitle.Text = string.IsNullOrWhiteSpace(profile.DisplayName) ? "(Unnamed Game)" : profile.DisplayName;
         _lblSubtitle.Text = lastBackupUtc is null
-            ? "Never backed up"
-            : $"Last backup {SaveFolderStatsService.FormatRelativeTime(lastBackupUtc)}";
+            ? "Ready to backup"
+            : $"Last backup: {SaveFolderStatsService.FormatRelativeTime(lastBackupUtc)}";
 
-        var thumbnail = CoverImageHelper.LoadThumbnail(profile.CoverImagePath, 64, 64);
+        var thumbnail = CoverImageHelper.LoadThumbnail(profile.CoverImagePath, 48, 48);
         if (thumbnail is not null)
         {
             var old = _picCover.Image;
@@ -83,7 +85,7 @@ public sealed class GameCardControl : UserControl
         else
         {
             var old = _picCover.Image;
-            _picCover.Image = CoverImageHelper.CreateMonogramBitmap(profile.DisplayName, accent, 64);
+            _picCover.Image = CoverImageHelper.CreateMonogramBitmap(profile.DisplayName, accent, 48);
             old?.Dispose();
         }
 

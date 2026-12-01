@@ -28,10 +28,7 @@ public sealed class MainForm : Form
     private bool _isBusy;
     private AccentThemeDefinition _currentTheme = AccentThemeService.DefaultTheme;
     private Color _currentAccent = DarkPalette.ParseHex("#76B900");
-    private readonly UiModeSwitcher _uiModeSwitcher = new();
-    private string _currentUiModeId = UiModeService.GamingToolId;
-    private Control? _currentRoot;
-    private readonly List<Control> _retiredRoots = [];
+
 
     // Header / Config controls
     private readonly Label _lblConfigStatus = new();
@@ -69,23 +66,27 @@ public sealed class MainForm : Form
     private readonly AccentProgressBar _progressBackup = new();
 
     // Backup / Restore / Auto-Backup controls
-    private readonly DarkRadioButton _rbHybridMode = new();
-    private readonly DarkRadioButton _rbDirectApiMode = new();
+    private readonly RadioButton _rbHybridMode = new();
+    private readonly RadioButton _rbDirectApiMode = new();
     private readonly Button _btnRefreshCredentials = new();
-    private readonly DarkCheckBox _chkAutoBackup = new();
+    private readonly CheckBox _chkAutoBackup = new();
     private readonly ComboBox _cmbAutoBackupMinutes = new();
     private readonly Label _lblAutoBackupHint = new();
     private readonly RoundedButton _btnBackupNow = new();
     private readonly RoundedButton _btnRestoreNow = new();
 
     // Workspace layout containers tracked for responsive scroll sizing
-    private readonly Panel _rightWorkspaceScrollPanel = new();
-    private readonly TableLayoutPanel _rightStack = new();
-    private Panel _editorCard = null!;
-    private Panel _actionsCard = null!;
-    private TableLayoutPanel _actionsLayout = null!;
-    private TableLayoutPanel _bigButtonsGrid = null!;
-    private bool _inScrollSync;
+    private TabControl _tabsMain = null!;
+    private TableLayoutPanel _bodyLayout = null!;
+    private TableLayoutPanel _directApiRow = null!;
+    private TableLayoutPanel _autoBackupRow = null!;
+    private Panel _overviewScroll = null!;
+    private Panel _logOverviewCard = null!;
+
+    private readonly Label _lblWordmarkBadge = new();
+    private readonly Label _lblHeroGameTitle = new();
+    private readonly Label _lblGameStatusPill = new();
+    private readonly RoundedButton _btnQuickConfigSync = new();
 
     // Activity Log (color-coded terminal style)
     private readonly RichTextBox _txtActivityLog = new();
@@ -127,14 +128,14 @@ public sealed class MainForm : Form
     {
         base.OnShown(e);
         DarkTitleBarHelper.ApplyDarkTitleBar(this);
-        SyncRightWorkspaceScrollLayout();
+        SyncOverviewLogHeight();
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
         base.OnDpiChanged(e);
         ApplyDpiScaledBounds();
-        SyncRightWorkspaceScrollLayout();
+        SyncOverviewLogHeight();
     }
 
     private void InitializeLayout()
@@ -155,17 +156,17 @@ public sealed class MainForm : Form
         }
 
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(800, 540);
-        Size = new Size(980, 640);
+        MinimumSize = new Size(820, 540);
+        Size = new Size(1040, 680);
         Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
         BackColor = DarkPalette.Base;
         ForeColor = DarkPalette.TextPrimary;
 
         CreateControls();
-        RebuildLayoutForMode(UiModeService.GamingToolId);
+        BuildLauncherLayout();
 
         ResumeLayout(performLayout: true);
-        SyncRightWorkspaceScrollLayout();
+        ClampSidebarColumn();
     }
 
     private void CreateControls()
@@ -178,15 +179,46 @@ public sealed class MainForm : Form
         _lblConfigStatus.Text = "Config: discovering profiles.json...";
 
         _lblSyncStatus.AutoSize = true;
-        _lblSyncStatus.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-        _lblSyncStatus.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-        _lblSyncStatus.ForeColor = DarkPalette.TextMuted;
-        _lblSyncStatus.Text = "Drive sync: off";
-        _lblSyncStatus.Margin = new Padding(8, 2, 8, 0);
+        _lblSyncStatus.Padding = new Padding(7, 3, 7, 4);
+        _lblSyncStatus.Font = new Font("Segoe UI", 7.5F, FontStyle.Regular);
+        _lblSyncStatus.ForeColor = DarkPalette.TextSecondary;
+        _lblSyncStatus.BackColor = DarkPalette.InputBackground;
+        _lblSyncStatus.Text = "Hybrid Mode";
+        _lblSyncStatus.Margin = new Padding(0);
 
         _lblCredentialsBadge.AutoSize = true;
-        _lblCredentialsBadge.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-        _lblCredentialsBadge.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+        _lblCredentialsBadge.Font = new Font("Segoe UI", 8F, FontStyle.Regular);
+        _lblCredentialsBadge.Margin = new Padding(8, 0, 0, 0);
+
+        _lblWordmarkBadge.AutoSize = true;
+        _lblWordmarkBadge.Padding = new Padding(7, 3, 7, 4);
+        _lblWordmarkBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+        _lblWordmarkBadge.ForeColor = _currentAccent;
+        _lblWordmarkBadge.BackColor = DarkPalette.InputBackground;
+        _lblWordmarkBadge.Text = "CLOUD SAVE LAUNCHER";
+        _lblWordmarkBadge.Margin = new Padding(0, 0, 8, 0);
+
+        _lblGameStatusPill.AutoSize = true;
+        _lblGameStatusPill.Padding = new Padding(7, 3, 7, 4);
+        _lblGameStatusPill.Font = new Font("Segoe UI Semibold", 7.5F, FontStyle.Bold);
+        _lblGameStatusPill.ForeColor = DarkPalette.TextSecondary;
+        _lblGameStatusPill.BackColor = DarkPalette.InputBackground;
+        _lblGameStatusPill.Text = "READY TO BACKUP";
+        _lblGameStatusPill.Margin = new Padding(0, 4, 0, 0);
+
+        _lblHeroGameTitle.AutoSize = false;
+        _lblHeroGameTitle.Height = 34;
+        _lblHeroGameTitle.Dock = DockStyle.Top;
+        _lblHeroGameTitle.AutoEllipsis = true;
+        _lblHeroGameTitle.TextAlign = ContentAlignment.MiddleLeft;
+        _lblHeroGameTitle.Font = new Font("Segoe UI Semibold", 15F, FontStyle.Bold);
+        _lblHeroGameTitle.ForeColor = DarkPalette.TextPrimary;
+        _lblHeroGameTitle.Margin = Padding.Empty;
+        _lblHeroGameTitle.Text = "Select a game";
+
+        ConfigureSecondaryButton(_btnQuickConfigSync, "Config & Sync");
+        _btnQuickConfigSync.Margin = new Padding(0);
+        _toolTip.SetToolTip(_btnQuickConfigSync, "Open the Cloud Sync & Config tab (profiles.json auto-sync settings).");
 
         ConfigureSecondaryButton(_btnExportConfig, "Export Config (Show in Explorer)");
         ConfigureSecondaryButton(_btnImportConfig, "Import Config...");
@@ -219,29 +251,27 @@ public sealed class MainForm : Form
         _profileCardsHost.Padding = new Padding(2);
         _toolTip.SetToolTip(_profileCardsHost, "Select a game card. Drag & drop a .png/.jpg onto a card (or the window) to set its cover art.");
 
-        ConfigureSecondaryButton(_btnNewProfile, "+ New");
-        _btnNewProfile.AutoSizeMode = AutoSizeMode.GrowOnly;
+        ConfigureAccentButton(_btnNewProfile, "+ Add Game");
         _btnNewProfile.Dock = DockStyle.Fill;
-        _btnNewProfile.Margin = new Padding(0, 0, 3, 0);
-        ConfigureSecondaryButton(_btnDuplicateProfile, "Copy");
-        _btnDuplicateProfile.AutoSizeMode = AutoSizeMode.GrowOnly;
+        _btnNewProfile.MinimumSize = new Size(0, 32);
+        _btnNewProfile.Margin = new Padding(0, 0, 0, 8);
+        ConfigureSecondaryButton(_btnDuplicateProfile, "Duplicate");
         _btnDuplicateProfile.Dock = DockStyle.Fill;
-        _btnDuplicateProfile.Margin = new Padding(2, 0, 2, 0);
+        _btnDuplicateProfile.Margin = new Padding(0, 0, 4, 0);
         ConfigureSecondaryButton(_btnDeleteProfile, "Delete");
-        _btnDeleteProfile.AutoSizeMode = AutoSizeMode.GrowOnly;
         _btnDeleteProfile.Dock = DockStyle.Fill;
-        _btnDeleteProfile.Margin = new Padding(3, 0, 0, 0);
+        _btnDeleteProfile.Margin = new Padding(4, 0, 0, 0);
 
-        _picCoverPreview.Size = new Size(56, 56);
+        _picCoverPreview.Size = new Size(72, 72);
         _picCoverPreview.SizeMode = PictureBoxSizeMode.Zoom;
         _picCoverPreview.BackColor = DarkPalette.Base;
         _picCoverPreview.Margin = new Padding(0, 0, 8, 0);
         _picCoverPreview.AllowDrop = true;
         _toolTip.SetToolTip(_picCoverPreview, "Cover art preview. Click Set Cover... to pick a .png/.jpg, or drag & drop an image here.");
         ConfigureSecondaryButton(_btnSetCover, "Set Cover...");
-        _btnSetCover.Margin = new Padding(0, 16, 5, 0);
+        _btnSetCover.Margin = new Padding(0, 0, 4, 0);
         ConfigureSecondaryButton(_btnClearCover, "Clear");
-        _btnClearCover.Margin = new Padding(0, 16, 0, 0);
+        _btnClearCover.Margin = new Padding(0);
         _toolTip.SetToolTip(_btnSetCover, "Pick a .png/.jpg cover image via the kiosk-safe browser (or drag & drop an image onto the game card).");
 
         StyleTextBox(_txtDisplayName);
@@ -290,19 +320,37 @@ public sealed class MainForm : Form
         _btnSaveProfile.Margin = Padding.Empty;
         _toolTip.SetToolTip(_btnSaveProfile, "Saves this profile to profiles.json and, while Direct Google Drive API is active, auto-syncs profiles.json to Drive in place.");
 
+        // Native WinForms controls — custom OnPaint on radio/checkbox caused garbled
+        // double-drawn text, so they are now styled with clean colors/fonts only and
+        // each lives in its own vertical TableLayoutPanel row (never shared coordinates).
         _rbHybridMode.AutoSize = true;
-        _rbHybridMode.Margin = new Padding(3, 1, 3, 1);
-        _rbHybridMode.Text = "Zero-Setup Hybrid Mode (Open Drive in Browser + Highlight .zip in Explorer)";
+        _rbHybridMode.Dock = DockStyle.Top;
+        _rbHybridMode.ForeColor = Color.FromArgb(226, 232, 240);
+        _rbHybridMode.Font = new Font("Segoe UI", 9.5F);
+        _rbHybridMode.BackColor = DarkPalette.Elevated;
+        _rbHybridMode.Margin = new Padding(2, 8, 2, 4);
+        _rbHybridMode.Text = "Zero-Setup Hybrid Mode (Open Drive in Browser + Highlight .zip)";
         _rbHybridMode.Checked = true;
+        _rbHybridMode.Cursor = Cursors.Hand;
 
         _rbDirectApiMode.AutoSize = true;
-        _rbDirectApiMode.Text = "Direct Google Drive API Upload (OAuth credentials.json)";
-        _rbDirectApiMode.Margin = new Padding(3, 3, 8, 2);
-        ConfigureSecondaryButton(_btnRefreshCredentials, "Re-check credentials.json");
+        _rbDirectApiMode.Dock = DockStyle.Top;
+        _rbDirectApiMode.ForeColor = Color.FromArgb(226, 232, 240);
+        _rbDirectApiMode.Font = new Font("Segoe UI", 9.5F);
+        _rbDirectApiMode.BackColor = DarkPalette.Elevated;
+        _rbDirectApiMode.Margin = new Padding(2, 4, 6, 8);
+        _rbDirectApiMode.Text = "Direct Google Drive API Upload (Requires credentials.json)";
+        _rbDirectApiMode.Cursor = Cursors.Hand;
+        ConfigureSecondaryButton(_btnRefreshCredentials, "Re-check credentials");
+        _btnRefreshCredentials.Margin = new Padding(0, 2, 8, 2);
 
         _chkAutoBackup.AutoSize = true;
-        _chkAutoBackup.Text = "Auto-Backup while window stays open every";
-        _chkAutoBackup.Margin = new Padding(3, 4, 4, 2);
+        _chkAutoBackup.ForeColor = Color.FromArgb(226, 232, 240);
+        _chkAutoBackup.Font = new Font("Segoe UI", 9.5F);
+        _chkAutoBackup.BackColor = DarkPalette.Elevated;
+        _chkAutoBackup.Margin = new Padding(2, 4, 6, 4);
+        _chkAutoBackup.Text = "Auto-Backup every";
+        _chkAutoBackup.Cursor = Cursors.Hand;
 
         _cmbAutoBackupMinutes.DropDownStyle = ComboBoxStyle.DropDownList;
         _cmbAutoBackupMinutes.Width = 78;
@@ -316,14 +364,14 @@ public sealed class MainForm : Form
         _cmbAutoBackupMinutes.SelectedIndex = 1; // 10 min default
 
         _lblAutoBackupHint.AutoSize = true;
-        _lblAutoBackupHint.ForeColor = DarkPalette.TextMuted;
-        _lblAutoBackupHint.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
-        _lblAutoBackupHint.Margin = new Padding(2, 5, 0, 2);
-        _lblAutoBackupHint.Text = "(Silently replaces rolling AutoBackup_<Game>.zip)";
+        _lblAutoBackupHint.ForeColor = DarkPalette.TextSecondary;
+        _lblAutoBackupHint.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+        _lblAutoBackupHint.Margin = new Padding(2, 6, 0, 2);
+        _lblAutoBackupHint.Text = "while app stays open";
 
-        ConfigurePrimaryHeroButton(_btnBackupNow, "ONE-CLICK BACKUP (.ZIP + DRIVE)");
+        ConfigurePrimaryHeroButton(_btnBackupNow, "BACKUP NOW");
         _btnBackupNow.Margin = new Padding(0, 0, 5, 0);
-        ConfigurePrimaryHeroButton(_btnRestoreNow, "ONE-CLICK RESTORE (PICK OR DROP .ZIP)");
+        ConfigurePrimaryHeroButton(_btnRestoreNow, "RESTORE SAVE");
         _btnRestoreNow.AllowDrop = true;
         _btnRestoreNow.Margin = new Padding(5, 0, 0, 0);
         _toolTip.SetToolTip(_btnRestoreNow, "Click to pick a .zip archive via the kiosk-safe picker, or drag-and-drop a .zip file directly onto this button.");
@@ -339,418 +387,340 @@ public sealed class MainForm : Form
         _txtActivityLog.WordWrap = false;
     }
 
-    private void RebuildLayoutForMode(string modeId)
+    // ── Single cohesive launcher layout (the dual-UI mode system was removed) ──
+
+    /// <summary>
+    /// Sidebar width: proportional (~24% of the row width), clamped between 230px
+    /// and 300px so the library stays usable on both compact and ultrawide screens.
+    /// </summary>
+    internal static int ComputeSidebarWidth(int availableWidth)
+        => Math.Clamp((int)Math.Round(availableWidth * 0.24), 230, 300);
+
+    private void BuildLauncherLayout()
     {
-        _currentUiModeId = UiModeService.NormalizeModeId(modeId);
-        SuspendLayout();
+        var header = BuildHeaderBar();
 
-        var oldRoot = _currentRoot;
-        _currentRoot = UiModeService.IsGamingTool(_currentUiModeId)
-            ? BuildGamingLayout()
-            : BuildAgentLayout();
-
-        // Never dispose the old root here — not now, not deferred. Mode-unique field
-        // controls (e.g. _rightWorkspaceScrollPanel exists only in the Gaming root)
-        // remain inside the retired tree, and disposing them would throw
-        // ObjectDisposedException when the mode switches back and they are
-        // re-attached. Retire the detached tree instead: it stays hidden, its shared
-        // children were already re-parented into the new root during the Build* pass,
-        // and the bounded retire list lets GC reclaim the oldest dormant trees.
-        if (oldRoot is not null)
+        _bodyLayout = new TableLayoutPanel
         {
-            Controls.Remove(oldRoot);
-            _retiredRoots.Add(oldRoot);
-            while (_retiredRoots.Count > 3)
-            {
-                _retiredRoots.RemoveAt(0);
-            }
-        }
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            BackColor = DarkPalette.Base
+        };
+        _bodyLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ComputeSidebarWidth(Math.Max(820, ClientSize.Width))));
+        _bodyLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _bodyLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        Controls.Add(_currentRoot);
-        _uiModeSwitcher.SetMode(_currentUiModeId);
-        ApplyDpiScaledBounds();
-        ResumeLayout(performLayout: true);
-        SyncRightWorkspaceScrollLayout();
+        _bodyLayout.Controls.Add(BuildSidebarCard(), 0, 0);
+        _bodyLayout.Controls.Add(BuildWorkspacePanel(), 1, 0);
+
+        Controls.Add(header);
+        Controls.Add(_bodyLayout);
+
+        Resize += (_, _) => ClampSidebarColumn();
     }
 
-    private void SwitchUiMode(string modeId)
+    private void ClampSidebarColumn()
     {
-        var normalized = UiModeService.NormalizeModeId(modeId);
-        if (string.Equals(_currentUiModeId, normalized, StringComparison.OrdinalIgnoreCase))
+        if (_bodyLayout is null)
         {
             return;
         }
 
-        _currentUiModeId = normalized;
-        _store.UiModeId = normalized;
-        PersistStoreQuietly();
-        RebuildLayoutForMode(normalized);
-        AppendLog($"UI mode switched to '{UiModeService.Resolve(normalized).DisplayName}' (saved in profiles.json).");
-    }
-
-    // ── Mode 1: Gaming Tool (bold immersive utility) ──────────────────────
-    private Control BuildGamingLayout()
-    {
-        var rootLayout = new TableLayoutPanel
+        var target = ComputeSidebarWidth(Math.Max(230, _bodyLayout.ClientSize.Width));
+        var current = Convert.ToInt32(_bodyLayout.ColumnStyles[0].Width);
+        if (Math.Abs(current - target) > 1)
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            Padding = new Padding(8)
-        };
-        rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 76F));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 24F));
-
-        rootLayout.Controls.Add(BuildGamingHeader(), 0, 0);
-
-        var centerGrid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0, 6, 0, 6)
-        };
-        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
-        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 70F));
-        centerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        centerGrid.Controls.Add(BuildLibraryCard(), 0, 0);
-        centerGrid.Controls.Add(BuildGamingWorkspace(), 1, 0);
-        rootLayout.Controls.Add(centerGrid, 0, 1);
-        rootLayout.Controls.Add(BuildLogCard(), 0, 2);
-        return rootLayout;
-    }
-
-    private Control BuildGamingHeader()
-    {
-        var topCard = CreateCardPanel();
-        var topLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 5,
-            AutoSize = true
-        };
-        topLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        topLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        for (var i = 0; i < 5; i++)
-        {
-            topLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _bodyLayout.ColumnStyles[0] = new ColumnStyle(SizeType.Absolute, target);
         }
+    }
 
-        var wordmarkPanel = new FlowLayoutPanel
+    private Control BuildHeaderBar()
+    {
+        var header = new Panel
         {
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
+            Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0),
-            BackColor = DarkPalette.Elevated
-        };
-        var wordmark = new Label
-        {
-            Text = "GAMESAVEMANAGER",
-            Font = new Font("Segoe UI Semibold", 16F, FontStyle.Bold),
-            ForeColor = DarkPalette.TextPrimary,
-            AutoSize = true,
-            Margin = new Padding(0)
-        };
-        var subtitle = new Label
-        {
-            Text = "Portable Cloud Save Backup & Restore",
-            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
-            ForeColor = DarkPalette.TextMuted,
-            AutoSize = true,
-            Margin = new Padding(0, 3, 0, 0)
-        };
-        var accentBar = new Panel
-        {
-            Height = 3,
-            Width = 180,
-            Margin = new Padding(1, 6, 0, 0),
-            BackColor = _currentAccent
-        };
-        // FlowLayoutPanel stacks these vertically: heights are content-driven, so the
-        // title/subtitle/accent bar can never overlap regardless of DPI or font size.
-        wordmarkPanel.Controls.Add(wordmark);
-        wordmarkPanel.Controls.Add(subtitle);
-        wordmarkPanel.Controls.Add(accentBar);
-
-        var statusLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
-            AutoSize = true,
-            Margin = new Padding(0, 4, 0, 0)
-        };
-        statusLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        statusLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        statusLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        statusLayout.Controls.Add(_lblConfigStatus, 0, 0);
-        statusLayout.Controls.Add(_lblSyncStatus, 1, 0);
-        statusLayout.Controls.Add(_lblCredentialsBadge, 2, 0);
-
-        var configButtonsFlow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = new Padding(0, 4, 0, 0)
-        };
-        configButtonsFlow.Controls.AddRange([_btnExportConfig, _btnImportConfig, _btnCopySyncCode, _btnPasteSyncCode, _btnSyncConfigNow]);
-
-        var lblAppConfigUrl = new Label
-        {
-            Text = "App Config Drive Folder URL (auto-syncs profiles.json):",
-            AutoSize = true,
-            ForeColor = DarkPalette.TextSecondary,
-            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
-            Margin = new Padding(0, 4, 0, 1)
+            BackColor = DarkPalette.Elevated,
+            Padding = new Padding(12, 8, 12, 8)
         };
 
-        var appConfigRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            ColumnCount = 2,
-            RowCount = 1
-        };
-        appConfigRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        appConfigRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        appConfigRow.Controls.Add(_txtAppConfigDriveUrl, 0, 0);
-        appConfigRow.Controls.Add(_btnOpenAppConfigDrive, 1, 0);
-
-        var themeRow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = new Padding(0, 2, 0, 0)
-        };
-        var lblTheme = new Label
-        {
-            Text = "Accent Theme:",
-            AutoSize = true,
-            ForeColor = DarkPalette.TextSecondary,
-            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
-            Margin = new Padding(0, 5, 4, 0)
-        };
-        var lblThemeHint = new Label
-        {
-            Text = "(saved in profiles.json)",
-            AutoSize = true,
-            ForeColor = DarkPalette.TextMuted,
-            Font = new Font("Segoe UI", 8F, FontStyle.Regular),
-            Margin = new Padding(0, 6, 0, 0)
-        };
-        themeRow.Controls.AddRange([lblTheme, _cmbAccentTheme, lblThemeHint]);
-
-        topLayout.Controls.Add(wordmarkPanel, 0, 0);
-        topLayout.Controls.Add(_uiModeSwitcher, 1, 0);
-        topLayout.Controls.Add(statusLayout, 0, 1);
-        topLayout.SetColumnSpan(statusLayout, 2);
-        topLayout.Controls.Add(configButtonsFlow, 0, 2);
-        topLayout.SetColumnSpan(configButtonsFlow, 2);
-        topLayout.Controls.Add(lblAppConfigUrl, 0, 3);
-        topLayout.SetColumnSpan(lblAppConfigUrl, 2);
-        topLayout.Controls.Add(appConfigRow, 0, 4);
-        topLayout.SetColumnSpan(appConfigRow, 2);
-
-        var themeFooter = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            AutoSize = true,
-            Height = 30,
-            BackColor = DarkPalette.Elevated
-        };
-        themeFooter.Controls.Add(themeRow);
-        themeRow.Dock = DockStyle.Fill;
-        // AutoSize + Dock=Bottom lets the footer grow to the theme row's real height
-        // (combo boxes get taller at high DPI), so the row can never clip.
-        topCard.Controls.Add(topLayout);
-        topCard.Controls.Add(themeFooter);
-        return topCard;
-    }
-
-    private Control BuildGamingWorkspace()
-    {
-        _rightWorkspaceScrollPanel.Dock = DockStyle.Fill;
-        _rightWorkspaceScrollPanel.AutoScroll = true;
-        _rightWorkspaceScrollPanel.Margin = Padding.Empty;
-        _rightWorkspaceScrollPanel.BackColor = DarkPalette.Base;
-
-        _rightStack.Location = Point.Empty;
-        _rightStack.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-        _rightStack.ColumnCount = 1;
-        _rightStack.RowCount = 2;
-        _rightStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _rightStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _rightStack.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        _editorCard = CreateCardPanel();
-        _editorCard.Margin = new Padding(0, 0, 0, 6);
-        var editorHeader = new Label
-        {
-            Text = "Selected Game Profile",
-            Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold),
-            ForeColor = DarkPalette.TextPrimary,
-            AutoSize = true,
-            Margin = new Padding(0, 0, 0, 2)
-        };
-        var editorContent = CreateEditorContent();
-        editorContent.Controls.Add(editorHeader);
-        _editorCard.Controls.Add(editorContent);
-
-        _actionsCard = CreateCardPanel();
-        _actionsCard.Margin = Padding.Empty;
-        _actionsLayout = CreateActionsContent();
-        _actionsCard.Controls.Add(_actionsLayout);
-
-        _rightStack.Controls.Clear();
-        _rightStack.Controls.Add(_editorCard, 0, 0);
-        _rightStack.Controls.Add(_actionsCard, 0, 1);
-        _rightWorkspaceScrollPanel.Controls.Clear();
-        _rightWorkspaceScrollPanel.Controls.Add(_rightStack);
-        return _rightWorkspaceScrollPanel;
-    }
-
-    // ── Mode 2: Agent's Choice (calm command deck, tabbed disclosure) ─────
-    private Control BuildAgentLayout()
-    {
-        var rootLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            Padding = new Padding(8)
-        };
-        rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 76F));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 24F));
-
-        rootLayout.Controls.Add(BuildAgentToolbar(), 0, 0);
-
-        var centerGrid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0, 6, 0, 6)
-        };
-        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28F));
-        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 72F));
-        centerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        centerGrid.Controls.Add(BuildLibraryCard(), 0, 0);
-        centerGrid.Controls.Add(BuildAgentTabs(), 1, 0);
-        rootLayout.Controls.Add(centerGrid, 0, 1);
-        rootLayout.Controls.Add(BuildLogCard(), 0, 2);
-        return rootLayout;
-    }
-
-    private Control BuildAgentToolbar()
-    {
-        var toolbar = CreateCardPanel();
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
-            RowCount = 2,
-            AutoSize = true
+            RowCount = 1,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var titlePanel = new FlowLayoutPanel
+        var titleStack = new TableLayoutPanel
         {
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
+            Dock = DockStyle.Fill,
             AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0),
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = Padding.Empty,
             BackColor = DarkPalette.Elevated
         };
-        var title = new Label
+        titleStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        titleStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var wordmark = new Label
         {
-            Text = "GameSaveManager",
-            Font = new Font("Segoe UI Semibold", 12F, FontStyle.Bold),
+            Text = "GAMESAVEMANAGER",
+            Font = new Font("Segoe UI Semibold", 14F, FontStyle.Bold),
             ForeColor = DarkPalette.TextPrimary,
             AutoSize = true,
             Margin = new Padding(0)
         };
-        var subtitle = new Label
-        {
-            Text = "Command deck — pick a game, manage its profile, back up & restore.",
-            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
-            ForeColor = DarkPalette.TextMuted,
-            AutoSize = true,
-            Margin = new Padding(0, 3, 0, 0)
-        };
-        // FlowLayoutPanel stacks title above subtitle with content-driven heights —
-        // they can never collide, even when fonts scale up with the system DPI.
-        titlePanel.Controls.Add(title);
-        titlePanel.Controls.Add(subtitle);
 
-        var statusLayout = new TableLayoutPanel
+        var badgeRow = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 4,
-            RowCount = 1,
             AutoSize = true,
-            Margin = new Padding(0, 4, 0, 0)
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = new Padding(0, 2, 0, 0),
+            BackColor = DarkPalette.Elevated
         };
-        statusLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        statusLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        statusLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        statusLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        statusLayout.Controls.Add(_lblConfigStatus, 0, 0);
-        statusLayout.Controls.Add(_lblSyncStatus, 1, 0);
-        statusLayout.Controls.Add(_lblCredentialsBadge, 2, 0);
-        statusLayout.Controls.Add(_cmbAccentTheme, 3, 0);
+        badgeRow.Controls.Add(_lblWordmarkBadge);
+        badgeRow.Controls.Add(_lblSyncStatus);
 
-        layout.Controls.Add(titlePanel, 0, 0);
-        layout.Controls.Add(_uiModeSwitcher, 1, 0);
-        layout.Controls.Add(statusLayout, 0, 1);
-        layout.SetColumnSpan(statusLayout, 2);
-        toolbar.Controls.Add(layout);
-        return toolbar;
+        titleStack.Controls.Add(wordmark, 0, 0);
+        titleStack.Controls.Add(badgeRow, 0, 1);
+
+        var rightRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Anchor = AnchorStyles.Right,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = new Padding(0)
+        };
+        rightRow.Controls.Add(_cmbAccentTheme);
+        rightRow.Controls.Add(_btnQuickConfigSync);
+
+        layout.Controls.Add(titleStack, 0, 0);
+        layout.Controls.Add(rightRow, 1, 0);
+        header.Controls.Add(layout);
+        return header;
     }
 
-    private Control BuildAgentTabs()
+    private Control BuildSidebarCard()
+    {
+        var card = CreateCardPanel();
+        card.Dock = DockStyle.Fill;
+        card.Margin = new Padding(0, 0, 8, 0);
+        card.Padding = new Padding(10);
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var lblLibraryHeader = new Label
+        {
+            Text = "GAME LIBRARY",
+            Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
+            ForeColor = DarkPalette.TextSecondary,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+
+        var bottomRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0, 4, 0, 0),
+            BackColor = DarkPalette.Elevated
+        };
+        bottomRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        bottomRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        bottomRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        bottomRow.Controls.Add(_btnDuplicateProfile, 0, 0);
+        bottomRow.Controls.Add(_btnDeleteProfile, 1, 0);
+
+        layout.Controls.Add(lblLibraryHeader, 0, 0);
+        layout.Controls.Add(_btnNewProfile, 0, 1);
+        layout.Controls.Add(_profileCardsHost, 0, 2);
+        layout.Controls.Add(bottomRow, 0, 3);
+        card.Controls.Add(layout);
+        return card;
+    }
+
+    private Control BuildWorkspacePanel()
+    {
+        var panel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = DarkPalette.Base,
+            Padding = Padding.Empty,
+            Margin = Padding.Empty
+        };
+
+        // Dock order matters: the hero banner pins to the top, the tabs absorb the rest.
+        panel.Controls.Add(BuildLauncherTabs());
+        panel.Controls.Add(BuildHeroCard());
+        return panel;
+    }
+
+    private Control BuildHeroCard()
+    {
+        var card = CreateCardPanel();
+        card.Dock = DockStyle.Top;
+        card.Margin = new Padding(0, 0, 0, 8);
+        card.Padding = new Padding(12, 10, 12, 10);
+
+        var heroLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 2,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
+        };
+        heroLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        heroLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        heroLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        heroLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var leftRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
+        };
+        leftRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        leftRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        leftRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var coverStack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
+        };
+        coverStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        coverStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _picCoverPreview.Margin = new Padding(0, 0, 10, 4);
+        var coverButtons = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
+        };
+        coverButtons.Controls.Add(_btnSetCover);
+        coverButtons.Controls.Add(_btnClearCover);
+        coverStack.Controls.Add(_picCoverPreview, 0, 0);
+        coverStack.Controls.Add(coverButtons, 0, 1);
+
+        var infoStack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 1,
+            RowCount = 3,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
+        };
+        infoStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        infoStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        infoStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        infoStack.Controls.Add(_lblHeroGameTitle, 0, 0);
+        infoStack.Controls.Add(_lblSaveStats, 0, 1);
+        infoStack.Controls.Add(_lblGameStatusPill, 0, 2);
+
+        leftRow.Controls.Add(coverStack, 0, 0);
+        leftRow.Controls.Add(infoStack, 1, 0);
+
+        var actionButtons = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Anchor = AnchorStyles.Top,
+            BackColor = DarkPalette.Elevated
+        };
+        actionButtons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        actionButtons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        actionButtons.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        actionButtons.Controls.Add(_btnBackupNow, 0, 0);
+        actionButtons.Controls.Add(_btnRestoreNow, 1, 0);
+
+        heroLayout.Controls.Add(leftRow, 0, 0);
+        heroLayout.Controls.Add(actionButtons, 1, 0);
+        heroLayout.Controls.Add(_progressBackup, 0, 1);
+        heroLayout.SetColumnSpan(_progressBackup, 2);
+
+        card.Controls.Add(heroLayout);
+        return card;
+    }
+
+    private Control BuildLauncherTabs()
     {
         var tabs = new TabControl
         {
             Dock = DockStyle.Fill,
             DrawMode = TabDrawMode.OwnerDrawFixed,
-            ItemSize = new Size(150, 34),
-            BackColor = DarkPalette.Base
+            ItemSize = new Size(220, 34),
+            SizeMode = TabSizeMode.Normal,
+            BackColor = DarkPalette.Base,
+            Padding = new Point(14, 6)
         };
 
-        var profilePage = new TabPage("Profile") { BackColor = DarkPalette.Elevated, Padding = new Padding(8) };
-        var profileScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = DarkPalette.Elevated };
-        profileScroll.Controls.Add(CreateEditorContent());
-        profilePage.Controls.Add(profileScroll);
+        var overviewPage = new TabPage("Overview & Auto-Backup")
+        {
+            BackColor = DarkPalette.Base,
+            Padding = new Padding(10)
+        };
+        overviewPage.Controls.Add(BuildOverviewTab());
 
-        var backupPage = new TabPage("Backup & Restore") { BackColor = DarkPalette.Elevated, Padding = new Padding(8) };
-        var backupScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = DarkPalette.Elevated };
-        backupScroll.Controls.Add(CreateActionsContent());
-        backupPage.Controls.Add(backupScroll);
+        var pathsPage = new TabPage("Game Paths & Settings")
+        {
+            BackColor = DarkPalette.Base,
+            Padding = new Padding(10)
+        };
+        pathsPage.Controls.Add(BuildPathsTab());
 
-        var configPage = new TabPage("Config & Sync") { BackColor = DarkPalette.Elevated, Padding = new Padding(8) };
-        var configScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = DarkPalette.Elevated };
-        configScroll.Controls.Add(CreateConfigContent());
-        configPage.Controls.Add(configScroll);
+        var configPage = new TabPage("Cloud Sync & Config")
+        {
+            BackColor = DarkPalette.Base,
+            Padding = new Padding(10)
+        };
+        configPage.Controls.Add(BuildConfigTab());
 
-        tabs.TabPages.AddRange([profilePage, backupPage, configPage]);
+        tabs.TabPages.AddRange([overviewPage, pathsPage, configPage]);
         tabs.DrawItem += (_, e) =>
         {
             var selected = e.Index == tabs.SelectedIndex;
@@ -773,298 +743,93 @@ public sealed class MainForm : Form
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         };
 
+        _tabsMain = tabs;
         return tabs;
     }
 
-    private Control BuildLibraryCard()
+    private Control BuildOverviewTab()
     {
-        var leftCard = CreateCardPanel();
-        leftCard.MinimumSize = new Size(210, 0);
-        leftCard.Margin = new Padding(0, 0, 8, 0);
-
-        var leftLayout = new TableLayoutPanel
+        var overviewScroll = new Panel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3
+            AutoScroll = true,
+            BackColor = DarkPalette.Elevated
         };
-        leftLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        leftLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        leftLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        leftLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var lblProfilesHeader = new Label
+        var root = new TableLayoutPanel
         {
-            Text = "Game Library",
-            Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold),
-            ForeColor = DarkPalette.TextPrimary,
+            Dock = DockStyle.Top,
             AutoSize = true,
-            Margin = new Padding(0, 0, 0, 4)
+            ColumnCount = 1,
+            RowCount = 4,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
         };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var leftBtnGrid = new TableLayoutPanel
+        var directRow = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
             ColumnCount = 3,
             RowCount = 1,
-            Margin = new Padding(0, 6, 0, 0)
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
         };
-        leftBtnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
-        leftBtnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
-        leftBtnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
-        leftBtnGrid.Controls.Add(_btnNewProfile, 0, 0);
-        leftBtnGrid.Controls.Add(_btnDuplicateProfile, 1, 0);
-        leftBtnGrid.Controls.Add(_btnDeleteProfile, 2, 0);
+        directRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        directRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        directRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        directRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        directRow.Controls.Add(_rbDirectApiMode, 0, 0);
+        directRow.Controls.Add(_btnRefreshCredentials, 1, 0);
+        directRow.Controls.Add(_lblCredentialsBadge, 2, 0);
 
-        leftLayout.Controls.Add(lblProfilesHeader, 0, 0);
-        leftLayout.Controls.Add(_profileCardsHost, 0, 1);
-        leftLayout.Controls.Add(leftBtnGrid, 0, 2);
-        leftCard.Controls.Add(leftLayout);
-        return leftCard;
-    }
-
-    private Control BuildLogCard()
-    {
-        var logCard = CreateCardPanel();
-        logCard.Padding = new Padding(8, 6, 8, 6);
-        logCard.MinimumSize = new Size(0, 68);
-        logCard.Margin = Padding.Empty;
-        logCard.Controls.Add(_txtActivityLog);
-        return logCard;
-    }
-
-    private TableLayoutPanel CreateEditorContent()
-    {
-        var editorLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 10,
-            AutoSize = true
-        };
-        editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-        var coverRow = new FlowLayoutPanel
+        var autoRow = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = new Padding(0, 2, 0, 2)
-        };
-        coverRow.Controls.AddRange([_picCoverPreview, _btnSetCover, _btnClearCover]);
-
-        var lblName = CreateFieldLabel("Game Display Name:");
-        var lblSavePath = CreateFieldLabel(@"Source Save Folder Path (%USERPROFILE%, %APPDATA%, %LOCALAPPDATA% — or drag folder here):");
-        var saveInputRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            ColumnCount = 2,
+            ColumnCount = 3,
             RowCount = 1,
-            Margin = new Padding(0, 0, 0, 1)
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
         };
-        saveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        saveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        saveInputRow.Controls.Add(_txtSaveFolderPath, 0, 0);
-        saveInputRow.Controls.Add(_btnBrowseSaveFolder, 1, 0);
+        autoRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        autoRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        autoRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        autoRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        autoRow.Controls.Add(_chkAutoBackup, 0, 0);
+        autoRow.Controls.Add(_cmbAutoBackupMinutes, 1, 0);
+        autoRow.Controls.Add(_lblAutoBackupHint, 2, 0);
 
-        var saveMetaAndHelpersRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0, 1, 0, 2)
-        };
-        saveMetaAndHelpersRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        saveMetaAndHelpersRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var pathButtonsFlow = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = Padding.Empty
-        };
-        pathButtonsFlow.Controls.AddRange([_btnUsePortableVar, _btnOpenSaveFolder]);
-        saveMetaAndHelpersRow.Controls.Add(_lblResolvedSavePath, 0, 0);
-        saveMetaAndHelpersRow.Controls.Add(pathButtonsFlow, 1, 0);
+        _logOverviewCard = CreateCardPanel();
+        _logOverviewCard.Dock = DockStyle.Top;
+        // Explicit height (tuned by SyncOverviewLogHeight): AutoSize would collapse to
+        // padding-only because the Dock=Fill RichTextBox child drives no preferred size.
+        _logOverviewCard.AutoSize = false;
+        _logOverviewCard.Height = 200;
+        _logOverviewCard.MinimumSize = new Size(0, 120);
+        _logOverviewCard.Margin = new Padding(0, 8, 0, 0);
+        _logOverviewCard.Padding = new Padding(8, 6, 8, 6);
+        _logOverviewCard.Controls.Add(_txtActivityLog);
 
-        var lblDriveUrl = CreateFieldLabel("Target Google Drive Folder URL:");
-        var driveInputRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            ColumnCount = 2,
-            RowCount = 1
-        };
-        driveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        driveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var driveFooterPanel = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = Padding.Empty
-        };
-        driveFooterPanel.Controls.AddRange([_btnOpenDriveUrl, _btnSaveProfile]);
-        driveInputRow.Controls.Add(_txtDriveUrl, 0, 0);
-        driveInputRow.Controls.Add(driveFooterPanel, 1, 0);
+        _directApiRow = directRow;
+        _autoBackupRow = autoRow;
+        root.Controls.Add(_rbHybridMode, 0, 0);
+        root.Controls.Add(_directApiRow, 0, 1);
+        root.Controls.Add(_autoBackupRow, 0, 2);
+        root.Controls.Add(_logOverviewCard, 0, 3);
 
-        editorLayout.Controls.Add(coverRow, 0, 0);
-        editorLayout.Controls.Add(lblName, 0, 1);
-        editorLayout.Controls.Add(_txtDisplayName, 0, 2);
-        editorLayout.Controls.Add(lblSavePath, 0, 3);
-        editorLayout.Controls.Add(saveInputRow, 0, 4);
-        editorLayout.Controls.Add(saveMetaAndHelpersRow, 0, 5);
-        editorLayout.Controls.Add(_lblSaveStats, 0, 6);
-        editorLayout.Controls.Add(_progressBackup, 0, 7);
-        editorLayout.Controls.Add(lblDriveUrl, 0, 8);
-        editorLayout.Controls.Add(driveInputRow, 0, 9);
-        return editorLayout;
+        overviewScroll.Controls.Add(root);
+        overviewScroll.ClientSizeChanged += (_, _) => SyncOverviewLogHeight();
+        overviewScroll.Resize += (_, _) => SyncOverviewLogHeight();
+
+        _overviewScroll = overviewScroll;
+        return overviewScroll;
     }
-
-    private TableLayoutPanel CreateActionsContent()
-    {
-        var actionsLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 5
-        };
-        actionsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        actionsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        actionsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        actionsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        actionsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        actionsLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        var lblActionsHeader = new Label
-        {
-            Text = "Backup, Auto-Backup Timer, & Safe Restore",
-            Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold),
-            ForeColor = DarkPalette.TextPrimary,
-            AutoSize = true,
-            Margin = new Padding(0, 0, 0, 2)
-        };
-
-        // Full-width flow rows: AutoSize WITHOUT GrowAndShrink so the panel takes the
-        // whole cell width and reports a correct wrapped height — with GrowAndShrink
-        // the unconstrained preferred size collapsed these rows into overlapping
-        // garbled text at narrow widths.
-        var directApiRow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = new Padding(0, 1, 0, 2)
-        };
-        directApiRow.Controls.AddRange([_rbDirectApiMode, _btnRefreshCredentials]);
-
-        var autoBackupRow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = new Padding(0, 1, 0, 4)
-        };
-        autoBackupRow.Controls.AddRange([_chkAutoBackup, _cmbAutoBackupMinutes, _lblAutoBackupHint]);
-
-        _bigButtonsGrid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0, 2, 0, 0)
-        };
-        _bigButtonsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        _bigButtonsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        _bigButtonsGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _bigButtonsGrid.Controls.Add(_btnBackupNow, 0, 0);
-        _bigButtonsGrid.Controls.Add(_btnRestoreNow, 1, 0);
-
-        actionsLayout.Controls.Add(lblActionsHeader, 0, 0);
-        actionsLayout.Controls.Add(_rbHybridMode, 0, 1);
-        actionsLayout.Controls.Add(directApiRow, 0, 2);
-        actionsLayout.Controls.Add(autoBackupRow, 0, 3);
-        actionsLayout.Controls.Add(_bigButtonsGrid, 0, 4);
-        return actionsLayout;
-    }
-
-    private TableLayoutPanel CreateConfigContent()
-    {
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 5,
-            AutoSize = true
-        };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-        var lblHeader = new Label
-        {
-            Text = "Config & Drive Sync",
-            Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold),
-            ForeColor = DarkPalette.TextPrimary,
-            AutoSize = true,
-            Margin = new Padding(0, 0, 0, 2)
-        };
-
-        var lblAppConfigUrl = new Label
-        {
-            Text = "App Config Drive Folder URL (auto-syncs profiles.json):",
-            AutoSize = true,
-            ForeColor = DarkPalette.TextSecondary,
-            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
-            Margin = new Padding(0, 4, 0, 1)
-        };
-
-        var appConfigRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            ColumnCount = 2,
-            RowCount = 1
-        };
-        appConfigRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        appConfigRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        appConfigRow.Controls.Add(_txtAppConfigDriveUrl, 0, 0);
-        appConfigRow.Controls.Add(_btnOpenAppConfigDrive, 1, 0);
-
-        var buttonsFlow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = new Padding(0, 6, 0, 0)
-        };
-        buttonsFlow.Controls.AddRange([_btnExportConfig, _btnImportConfig, _btnCopySyncCode, _btnPasteSyncCode, _btnSyncConfigNow]);
-
-        var lblNote = new Label
-        {
-            Text = "While Direct Google Drive API is active, Save Profile Changes and Export Config auto-sync profiles.json in place (PATCH/POST).",
-            AutoSize = true,
-            ForeColor = DarkPalette.TextMuted,
-            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
-            Margin = new Padding(0, 6, 0, 0)
-        };
-
-        layout.Controls.Add(lblHeader, 0, 0);
-        layout.Controls.Add(lblAppConfigUrl, 0, 1);
-        layout.Controls.Add(appConfigRow, 0, 2);
-        layout.Controls.Add(buttonsFlow, 0, 3);
-        layout.Controls.Add(lblNote, 0, 4);
-        return layout;
-    }
-
 
     private void ApplyDpiScaledBounds()
     {
@@ -1076,59 +841,221 @@ public sealed class MainForm : Form
         _btnRestoreNow.MaximumSize = new Size(0, maxHeroHeight);
     }
 
-    private void SyncRightWorkspaceScrollLayout()
+    private void SyncOverviewLogHeight()
     {
-        if (_inScrollSync || IsDisposed || _rightWorkspaceScrollPanel.IsDisposed || _editorCard is null || _actionsCard is null ||
-            _editorCard.Parent is null || _actionsCard.Parent is null)
+        if (_overviewScroll is null || _logOverviewCard is null || IsDisposed)
         {
             return;
         }
 
-        _inScrollSync = true;
         try
         {
-            var availWidth = Math.Max(260, _rightWorkspaceScrollPanel.ClientSize.Width);
-            var availHeight = Math.Max(180, _rightWorkspaceScrollPanel.ClientSize.Height);
-
-            var editorMinHeight = _editorCard.GetPreferredSize(new Size(availWidth, 0)).Height + _editorCard.Margin.Vertical;
-
-            var actionsHeaderRowsHeight = _actionsCard.Padding.Vertical + _bigButtonsGrid.Margin.Vertical;
-            for (var r = 0; r < 4; r++)
+            var availHeight = _overviewScroll.ClientSize.Height;
+            var used = _logOverviewCard.Margin.Vertical;
+            foreach (var rowControl in new Control?[] { _rbHybridMode, _directApiRow, _autoBackupRow })
             {
-                var rowCtrl = _actionsLayout.GetControlFromPosition(0, r);
-                if (rowCtrl is not null)
+                if (rowControl is null)
                 {
-                    actionsHeaderRowsHeight += rowCtrl.GetPreferredSize(new Size(availWidth - _actionsCard.Padding.Horizontal, 0)).Height + rowCtrl.Margin.Vertical;
+                    continue;
                 }
+
+                used += rowControl.GetPreferredSize(new Size(_overviewScroll.ClientSize.Width, 0)).Height
+                    + rowControl.Margin.Vertical;
             }
 
-            var actionsMinHeight = actionsHeaderRowsHeight + LogicalToDeviceUnits(58);
-            var requiredMinHeight = editorMinHeight + actionsMinHeight;
-            var targetHeight = Math.Max(availHeight, requiredMinHeight);
-
-            if (_rightStack.Width != availWidth || _rightStack.Height != targetHeight)
+            var target = Math.Max(LogicalToDeviceUnits(120), availHeight - used - LogicalToDeviceUnits(24));
+            if (Math.Abs(_logOverviewCard.Height - target) > 2)
             {
-                _rightStack.Size = new Size(availWidth, targetHeight);
-            }
-
-            // Second pass in case toggling VerticalScroll.Visible changed ClientSize.Width
-            var postScrollWidth = Math.Max(260, _rightWorkspaceScrollPanel.ClientSize.Width);
-            if (_rightStack.Width != postScrollWidth)
-            {
-                _rightStack.Width = postScrollWidth;
+                _logOverviewCard.Height = target;
             }
         }
-        finally
+        catch (ObjectDisposedException)
         {
-            _inScrollSync = false;
+            // Layout teardown race during shutdown — cosmetic only.
         }
+    }
+
+    private Control BuildPathsTab()
+    {
+        var pathsScroll = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            BackColor = DarkPalette.Elevated
+        };
+        pathsScroll.Controls.Add(CreateEditorContent());
+        return pathsScroll;
+    }
+
+    private Control BuildConfigTab()
+    {
+        var configScroll = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            BackColor = DarkPalette.Elevated
+        };
+        configScroll.Controls.Add(CreateConfigContent());
+        return configScroll;
+    }
+
+    private TableLayoutPanel CreateEditorContent()
+    {
+        var editorLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 1,
+            RowCount = 9,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
+        };
+        editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        for (var r = 0; r < 9; r++)
+        {
+            editorLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        }
+
+        var lblName = CreateFieldLabel("Game Display Name:");
+        var lblSavePath = CreateFieldLabel(@"Source Save Folder Path (%USERPROFILE%, %APPDATA%, %LOCALAPPDATA% — or drag folder here):");
+        var saveInputRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, 2),
+            BackColor = DarkPalette.Elevated
+        };
+        saveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        saveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        saveInputRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        saveInputRow.Controls.Add(_txtSaveFolderPath, 0, 0);
+        saveInputRow.Controls.Add(_btnBrowseSaveFolder, 1, 0);
+
+        var pathHelpersRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = new Padding(0, 2, 0, 2),
+            BackColor = DarkPalette.Elevated
+        };
+        _btnUsePortableVar.Margin = new Padding(0, 0, 6, 0);
+        _btnOpenSaveFolder.Margin = new Padding(0);
+        pathHelpersRow.Controls.Add(_btnUsePortableVar);
+        pathHelpersRow.Controls.Add(_btnOpenSaveFolder);
+
+        var lblDriveUrl = CreateFieldLabel("Target Google Drive Folder URL:");
+        var driveInputRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, 4),
+            BackColor = DarkPalette.Elevated
+        };
+        driveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        driveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        driveInputRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        driveInputRow.Controls.Add(_txtDriveUrl, 0, 0);
+        driveInputRow.Controls.Add(_btnOpenDriveUrl, 1, 0);
+
+        _btnSaveProfile.Dock = DockStyle.Fill;
+        _btnSaveProfile.MinimumSize = new Size(0, 34);
+        _btnSaveProfile.Margin = new Padding(0, 6, 0, 0);
+
+        editorLayout.Controls.Add(lblName, 0, 0);
+        editorLayout.Controls.Add(_txtDisplayName, 0, 1);
+        editorLayout.Controls.Add(lblSavePath, 0, 2);
+        editorLayout.Controls.Add(saveInputRow, 0, 3);
+        editorLayout.Controls.Add(pathHelpersRow, 0, 4);
+        editorLayout.Controls.Add(_lblResolvedSavePath, 0, 5);
+        editorLayout.Controls.Add(lblDriveUrl, 0, 6);
+        editorLayout.Controls.Add(driveInputRow, 0, 7);
+        editorLayout.Controls.Add(_btnSaveProfile, 0, 8);
+        return editorLayout;
+    }
+
+    private TableLayoutPanel CreateConfigContent()
+    {
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 1,
+            RowCount = 5,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        for (var r = 0; r < 5; r++)
+        {
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        }
+
+        _lblConfigStatus.Margin = new Padding(0, 0, 0, 6);
+
+        var lblAppConfigUrl = CreateFieldLabel("App Config Drive Folder URL (auto-syncs profiles.json):");
+
+        var appConfigRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            BackColor = DarkPalette.Elevated
+        };
+        appConfigRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        appConfigRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        appConfigRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        appConfigRow.Controls.Add(_txtAppConfigDriveUrl, 0, 0);
+        appConfigRow.Controls.Add(_btnOpenAppConfigDrive, 1, 0);
+
+        var buttonsFlow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = new Padding(0, 8, 0, 0),
+            BackColor = DarkPalette.Elevated
+        };
+        _btnExportConfig.Margin = new Padding(0, 0, 6, 0);
+        _btnImportConfig.Margin = new Padding(0, 0, 6, 0);
+        _btnCopySyncCode.Margin = new Padding(0, 0, 6, 0);
+        _btnPasteSyncCode.Margin = new Padding(0, 0, 6, 0);
+        _btnSyncConfigNow.Margin = new Padding(0);
+        buttonsFlow.Controls.Add(_btnExportConfig);
+        buttonsFlow.Controls.Add(_btnImportConfig);
+        buttonsFlow.Controls.Add(_btnCopySyncCode);
+        buttonsFlow.Controls.Add(_btnPasteSyncCode);
+        buttonsFlow.Controls.Add(_btnSyncConfigNow);
+
+        var lblNote = new Label
+        {
+            Text = "While Direct Google Drive API is active, Save Profile Changes and Export Config auto-sync profiles.json in place (PATCH/POST).",
+            AutoSize = true,
+            ForeColor = DarkPalette.TextMuted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            Margin = new Padding(0, 8, 0, 0)
+        };
+
+        layout.Controls.Add(_lblConfigStatus, 0, 0);
+        layout.Controls.Add(lblAppConfigUrl, 0, 1);
+        layout.Controls.Add(appConfigRow, 0, 2);
+        layout.Controls.Add(buttonsFlow, 0, 3);
+        layout.Controls.Add(lblNote, 0, 4);
+        return layout;
     }
 
     private void WireEvents()
     {
-        _rightWorkspaceScrollPanel.ClientSizeChanged += (_, _) => SyncRightWorkspaceScrollLayout();
-        _rightWorkspaceScrollPanel.Layout += (_, _) => SyncRightWorkspaceScrollLayout();
         _profileCardsHost.Resize += (_, _) => LayoutProfileCards();
+        _btnQuickConfigSync.Click += (_, _) => _tabsMain.SelectedIndex = 2;
 
         DragEnter += (_, e) => HandleSurfaceDragEnter(e, DropTargetSurface.MainWindow);
         DragDrop += async (_, e) => await HandleSurfaceDragDropAsync(e, DropTargetSurface.MainWindow);
@@ -1191,8 +1118,6 @@ public sealed class MainForm : Form
         _btnBackupNow.Click += async (_, _) => await RunOneClickBackupAsync();
         _btnRestoreNow.Click += async (_, _) => await RunOneClickRestoreAsync();
 
-        _uiModeSwitcher.ModeChanged += (_, modeId) => SwitchUiMode(modeId);
-
         _progressTimer.Interval = 120;
         _progressTimer.Tick += (_, _) =>
         {
@@ -1231,7 +1156,6 @@ public sealed class MainForm : Form
         RefreshCredentialsAvailability(logResult: false);
         BindStoreToControls();
         ApplyAccentTheme(_store.AccentThemeId, persist: false);
-        RebuildLayoutForMode(_store.UiModeId);
         UpdateSyncStatusIndicator();
     }
 
@@ -1319,7 +1243,6 @@ public sealed class MainForm : Form
             }
 
             _txtAppConfigDriveUrl.Text = _store.AppConfigDriveFolderUrl;
-            _uiModeSwitcher.SetMode(_store.UiModeId);
 
             var themeIndex = Array.FindIndex(
                 AccentThemeService.AllThemes.ToArray(),
@@ -1363,6 +1286,7 @@ public sealed class MainForm : Form
 
     private void PopulateEditorFromProfile(GameProfile profile)
     {
+        _lblHeroGameTitle.Text = string.IsNullOrWhiteSpace(profile.DisplayName) ? "(Unnamed Game)" : profile.DisplayName;
         _txtDisplayName.Text = profile.DisplayName;
         _txtSaveFolderPath.Text = profile.SourceSaveFolderPath;
         _txtDriveUrl.Text = profile.GoogleDriveFolderUrl;
@@ -1373,6 +1297,9 @@ public sealed class MainForm : Form
 
     private void ClearEditor()
     {
+        _lblHeroGameTitle.Text = "Select a game";
+        _lblGameStatusPill.Text = "NO GAME SELECTED";
+        _lblGameStatusPill.ForeColor = DarkPalette.TextSecondary;
         _txtDisplayName.Text = string.Empty;
         _txtSaveFolderPath.Text = string.Empty;
         _txtDriveUrl.Text = string.Empty;
@@ -1403,9 +1330,10 @@ public sealed class MainForm : Form
     private void RefreshSaveStats()
     {
         var profile = GetSelectedProfile();
+        UpdateHeroStatusPill(profile);
         if (profile is null)
         {
-            _lblSaveStats.Text = "No game selected";
+            _lblSaveStats.Text = "No local save yet";
             return;
         }
 
@@ -1419,6 +1347,28 @@ public sealed class MainForm : Form
         catch
         {
             _lblSaveStats.Text = "Save folder stats unavailable";
+        }
+    }
+
+    private void UpdateHeroStatusPill(GameProfile? profile)
+    {
+        if (profile is null)
+        {
+            _lblGameStatusPill.Text = "NO GAME SELECTED";
+            _lblGameStatusPill.ForeColor = DarkPalette.TextSecondary;
+            return;
+        }
+
+        var lastBackup = ResolveLastBackupUtc(profile);
+        if (lastBackup is null)
+        {
+            _lblGameStatusPill.Text = "READY TO BACKUP";
+            _lblGameStatusPill.ForeColor = DarkPalette.Warning;
+        }
+        else
+        {
+            _lblGameStatusPill.Text = $"BACKED UP {SaveFolderStatsService.FormatRelativeTime(lastBackup).ToUpperInvariant()}";
+            _lblGameStatusPill.ForeColor = DarkPalette.Success;
         }
     }
 
@@ -1896,19 +1846,19 @@ public sealed class MainForm : Form
     {
         if (_driveClient is null || !_rbDirectApiMode.Checked)
         {
-            _lblSyncStatus.Text = "Drive sync: off (Hybrid mode)";
-            _lblSyncStatus.ForeColor = DarkPalette.TextMuted;
+            _lblSyncStatus.Text = "Hybrid Mode";
+            _lblSyncStatus.ForeColor = DarkPalette.TextSecondary;
             return;
         }
 
         if (_store.LastConfigSyncUtc is not null)
         {
-            _lblSyncStatus.Text = $"Config synced to Drive • {_store.LastConfigSyncUtc.Value.ToLocalTime():HH:mm}";
+            _lblSyncStatus.Text = $"Drive Sync: Active • {_store.LastConfigSyncUtc.Value.ToLocalTime():HH:mm}";
             _lblSyncStatus.ForeColor = DarkPalette.Success;
         }
         else
         {
-            _lblSyncStatus.Text = "Drive sync: ready (not synced yet)";
+            _lblSyncStatus.Text = "Drive Sync: Ready";
             _lblSyncStatus.ForeColor = DarkPalette.Info;
         }
     }
@@ -1941,11 +1891,9 @@ public sealed class MainForm : Form
         _btnRestoreNow.ApplyAccent(_currentAccent);
         _btnSaveProfile.ApplyAccent(_currentAccent);
         _btnSyncConfigNow.ApplyAccent(_currentAccent);
+        _btnNewProfile.ApplyAccent(_currentAccent);
         _progressBackup.AccentColor = _currentAccent;
-        _uiModeSwitcher.ApplyAccent(_currentAccent);
-        _rbHybridMode.AccentColor = _currentAccent;
-        _rbDirectApiMode.AccentColor = _currentAccent;
-        _chkAutoBackup.AccentColor = _currentAccent;
+        _lblWordmarkBadge.ForeColor = _currentAccent;
 
         _suppressUiEvents = true;
         try
@@ -2000,7 +1948,6 @@ public sealed class MainForm : Form
             _lblConfigStatus.Text = $"Config: Imported ({_activeConfigPath})";
             BindStoreToControls();
             ApplyAccentTheme(_store.AccentThemeId, persist: false);
-            RebuildLayoutForMode(_store.UiModeId);
             UpdateSyncStatusIndicator();
             AppendLog($"Imported {_store.Profiles.Count} game profile(s) from '{filePath}'.");
         }
@@ -2050,7 +1997,6 @@ public sealed class MainForm : Form
             _lblConfigStatus.Text = $"Config: Restored from Sync Code ({_activeConfigPath})";
             BindStoreToControls();
             ApplyAccentTheme(_store.AccentThemeId, persist: false);
-            RebuildLayoutForMode(_store.UiModeId);
             UpdateSyncStatusIndicator();
             AppendLog($"Restored {_store.Profiles.Count} game profile(s) from Base64 Sync Code.");
         }
@@ -2184,9 +2130,9 @@ public sealed class MainForm : Form
         var directActive = _rbDirectApiMode.Checked && _driveClient is not null;
         _chkAutoBackup.Enabled = directActive && !_isBusy;
         _cmbAutoBackupMinutes.Enabled = directActive && !_isBusy;
-        _lblAutoBackupHint.Text = directActive
-            ? "(Silently updates rolling AutoBackup_<Game>.zip in Google Drive)"
-            : "(Place credentials.json next to .exe & select Direct API to enable silent rolling Auto-Backup)";
+        _toolTip.SetToolTip(_chkAutoBackup, directActive
+            ? "Silently updates the rolling AutoBackup_<Game>.zip in Google Drive while this window stays open."
+            : "Requires Direct Google Drive API mode + credentials.json so gameplay isn't interrupted.");
     }
 
     private async Task OnAutoBackupCheckedChangedAsync()
@@ -2751,7 +2697,7 @@ public sealed class MainForm : Form
         btn.MinimumSize = new Size(140, 56);
         btn.MaximumSize = new Size(0, 78);
         btn.Padding = new Padding(6, 4, 6, 4);
-        btn.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
+        btn.Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold);
         btn.CornerRadius = 10;
     }
 }
