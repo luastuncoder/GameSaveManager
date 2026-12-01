@@ -9,3 +9,7 @@ TestResults/
 *.user
 drive_token.json
 credentials.json
+.agents/
+.npm/
+.dotnet/
+skills-lock.json

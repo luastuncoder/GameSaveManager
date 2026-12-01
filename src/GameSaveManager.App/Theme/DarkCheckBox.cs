@@ -67,4 +67,16 @@ public sealed class DarkCheckBox : CheckBox
             textColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
     }
+
+    /// <summary>
+    /// Preferred size must reflect OUR custom glyph (16px box + 6px gap), not the
+    /// stock WinForms checkbox metrics, so flow/table layouts never clip the label text.
+    /// </summary>
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        var textSize = TextRenderer.MeasureText(Text, Font, proposedSize, TextFormatFlags.SingleLine);
+        var width = 1 + 16 + 6 + textSize.Width + 2;
+        var height = Math.Max(16 + 4, textSize.Height + 4);
+        return new Size(width, height);
+    }
 }

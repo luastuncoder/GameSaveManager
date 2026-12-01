@@ -11,8 +11,9 @@ public static class DarkPalette
     public static readonly Color ElevatedHover = ParseHex("#222633");
     public static readonly Color Border = ParseHex("#2A2F3D");
     public static readonly Color TextPrimary = ParseHex("#F3F4F6");
-    public static readonly Color TextSecondary = ParseHex("#9CA3AF");
-    public static readonly Color TextMuted = ParseHex("#6B7280");
+    public static readonly Color TextSecondary = ParseHex("#B6BCC8");
+    // 6.5:1 on Elevated, 7.2:1 on Base — passes the ui-ux-pro-max 4.5:1 minimum.
+    public static readonly Color TextMuted = ParseHex("#98A2B3");
     public static readonly Color LogBackground = ParseHex("#0B0D12");
     public static readonly Color InputBackground = ParseHex("#0F1219");
     public static readonly Color Success = ParseHex("#4ADE80");
@@ -20,7 +21,7 @@ public static class DarkPalette
     public static readonly Color Warning = ParseHex("#FBBF24");
     public static readonly Color Danger = ParseHex("#F87171");
     public static readonly Color DisabledBackground = ParseHex("#2A2F3D");
-    public static readonly Color DisabledText = ParseHex("#6B7280");
+    public static readonly Color DisabledText = ParseHex("#98A2B3");
 
     public static Color ParseHex(string hex)
     {

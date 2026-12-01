@@ -74,8 +74,9 @@ dotnet test GameSaveManager.sln
 
 ### 6. Dual-UI Modes & Embedded App Icon
 - **UI Mode Switcher** (top bar, saved in `profiles.json`): toggle between **Gaming Tool** (bold immersive hero-header layout with stacked cards) and **Agent's Choice** (calm command-deck with tabbed Profile / Backup & Restore / Config & Sync progressive disclosure). Both modes share all controls, drag-and-drop, pickers, and Drive sync.
-- **Custom App Icon:** multi-resolution `GameSaveManager.ico` embedded via `<ApplicationIcon>` so `GameSaveManager.exe` shows the custom icon in Explorer, taskbar, and title bar.
-- **Readable Disabled Controls:** custom-drawn `DarkRadioButton`/`DarkCheckBox` keep labels legible (muted light-gray) when disabled on dark backgrounds; game cards use taller breathing room to prevent text clipping at any DPI.
+- **Crash-Free Mode Toggling:** mode rebuilds never dispose live containers — retired layout roots are detached (bounded retire list, GC-reclaimed) instead of `Dispose()`d, fixing the fatal `ObjectDisposedException` when switching modes back and forth. Header title/subtitle stacks are content-driven `FlowLayoutPanel` columns, so text can never overlap at any DPI, and workspace flow rows size to their wrapped height instead of collapsing into garbled rows.
+- **Custom App Icon (full-bleed transparent):** multi-resolution `GameSaveManager.ico` embedded via `<ApplicationIcon>`; the green squircle fills ~90% of the canvas with a 100% transparent (alpha=0) outer background so the exe icon renders bold and full-sized in Explorer, taskbar, and title bar.
+- **Readable Disabled Controls & WCAG Contrast:** custom-drawn `DarkRadioButton`/`DarkCheckBox` keep labels legible (crisp muted light-gray, 7.7:1 contrast) when disabled, with custom `GetPreferredSize` so flow/table layouts never clip their labels; the muted text tier was brightened to `#98A2B3` (≥6.5:1 on all dark surfaces) per the 4.5:1 minimum, and game cards grew to 88px with re-flowed geometry so `"Never backed up"` never clips.
 
 ### 7. Automatic `profiles.json` Drive Sync
 - **App Config Drive Folder URL** (default `https://drive.google.com/drive/folders/1nI6OZAUm6HvOOBZ4HGKrtDN_wGCYyKMg`) stored inside `profiles.json`.

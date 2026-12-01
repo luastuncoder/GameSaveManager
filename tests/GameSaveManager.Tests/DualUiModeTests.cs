@@ -127,10 +127,10 @@ public sealed class DualUiModeTests : IDisposable
         Assert.Contains("OnPaint", checkSource, StringComparison.Ordinal);
         Assert.Contains("TextSecondary", checkSource, StringComparison.Ordinal);
 
-        // Game card clipping fix (taller card with breathing room)
+        // Game card clipping fix (88px card with breathing room for the sub-label)
         var cardSource = File.ReadAllText(
             Path.Combine(repoRoot, "src", "GameSaveManager.App", "Theme", "GameCardControl.cs"), Encoding.UTF8);
-        Assert.Contains("Height = 80", cardSource, StringComparison.Ordinal);
+        Assert.Contains("Height = 88", cardSource, StringComparison.Ordinal);
     }
 
     private static string FindRepoRoot()

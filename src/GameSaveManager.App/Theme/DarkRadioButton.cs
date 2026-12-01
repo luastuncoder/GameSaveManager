@@ -28,7 +28,6 @@ public sealed class DarkRadioButton : RadioButton
 
         var indicatorSize = 16;
         var indicatorRect = new Rectangle(1, (Height - indicatorSize) / 2, indicatorSize, indicatorSize);
-
         var borderColor = Enabled ? DarkPalette.Border : DarkPalette.TextMuted;
         using (var brush = new SolidBrush(DarkPalette.InputBackground))
         {
@@ -60,5 +59,17 @@ public sealed class DarkRadioButton : RadioButton
             textRect,
             textColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+    }
+
+    /// <summary>
+    /// Preferred size must reflect OUR custom glyph (16px indicator + 6px gap), not the
+    /// stock WinForms radio metrics, so flow/table layouts never clip the label text.
+    /// </summary>
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        var textSize = TextRenderer.MeasureText(Text, Font, proposedSize, TextFormatFlags.SingleLine);
+        var width = 1 + 16 + 6 + textSize.Width + 2;
+        var height = Math.Max(16 + 4, textSize.Height + 4);
+        return new Size(width, height);
     }
 }

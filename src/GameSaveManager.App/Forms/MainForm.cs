@@ -31,6 +31,7 @@ public sealed class MainForm : Form
     private readonly UiModeSwitcher _uiModeSwitcher = new();
     private string _currentUiModeId = UiModeService.GamingToolId;
     private Control? _currentRoot;
+    private readonly List<Control> _retiredRoots = [];
 
     // Header / Config controls
     private readonly Label _lblConfigStatus = new();
@@ -348,12 +349,21 @@ public sealed class MainForm : Form
             ? BuildGamingLayout()
             : BuildAgentLayout();
 
+        // Never dispose the old root here — not now, not deferred. Mode-unique field
+        // controls (e.g. _rightWorkspaceScrollPanel exists only in the Gaming root)
+        // remain inside the retired tree, and disposing them would throw
+        // ObjectDisposedException when the mode switches back and they are
+        // re-attached. Retire the detached tree instead: it stays hidden, its shared
+        // children were already re-parented into the new root during the Build* pass,
+        // and the bounded retire list lets GC reclaim the oldest dormant trees.
         if (oldRoot is not null)
         {
             Controls.Remove(oldRoot);
-            // Shared controls have been reparented into the new root, so the old
-            // (now empty) container tree is safe to dispose.
-            oldRoot.Dispose();
+            _retiredRoots.Add(oldRoot);
+            while (_retiredRoots.Count > 3)
+            {
+                _retiredRoots.RemoveAt(0);
+            }
         }
 
         Controls.Add(_currentRoot);
@@ -430,10 +440,13 @@ public sealed class MainForm : Form
             topLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         }
 
-        var wordmarkPanel = new Panel
+        var wordmarkPanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = new Padding(0),
             BackColor = DarkPalette.Elevated
         };
         var wordmark = new Label
@@ -442,7 +455,7 @@ public sealed class MainForm : Form
             Font = new Font("Segoe UI Semibold", 16F, FontStyle.Bold),
             ForeColor = DarkPalette.TextPrimary,
             AutoSize = true,
-            Location = new Point(0, 0)
+            Margin = new Padding(0)
         };
         var subtitle = new Label
         {
@@ -450,19 +463,20 @@ public sealed class MainForm : Form
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             ForeColor = DarkPalette.TextMuted,
             AutoSize = true,
-            Location = new Point(1, 26)
+            Margin = new Padding(0, 3, 0, 0)
         };
         var accentBar = new Panel
         {
             Height = 3,
             Width = 180,
-            Location = new Point(1, 46),
+            Margin = new Padding(1, 6, 0, 0),
             BackColor = _currentAccent
         };
+        // FlowLayoutPanel stacks these vertically: heights are content-driven, so the
+        // title/subtitle/accent bar can never overlap regardless of DPI or font size.
         wordmarkPanel.Controls.Add(wordmark);
         wordmarkPanel.Controls.Add(subtitle);
         wordmarkPanel.Controls.Add(accentBar);
-        wordmarkPanel.Height = 52;
 
         var statusLayout = new TableLayoutPanel
         {
@@ -483,7 +497,6 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
             Margin = new Padding(0, 4, 0, 0)
@@ -558,6 +571,8 @@ public sealed class MainForm : Form
         };
         themeFooter.Controls.Add(themeRow);
         themeRow.Dock = DockStyle.Fill;
+        // AutoSize + Dock=Bottom lets the footer grow to the theme row's real height
+        // (combo boxes get taller at high DPI), so the row can never clip.
         topCard.Controls.Add(topLayout);
         topCard.Controls.Add(themeFooter);
         return topCard;
@@ -655,10 +670,13 @@ public sealed class MainForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var titlePanel = new Panel
+        var titlePanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = new Padding(0),
             BackColor = DarkPalette.Elevated
         };
         var title = new Label
@@ -667,7 +685,7 @@ public sealed class MainForm : Form
             Font = new Font("Segoe UI Semibold", 12F, FontStyle.Bold),
             ForeColor = DarkPalette.TextPrimary,
             AutoSize = true,
-            Location = new Point(0, 0)
+            Margin = new Padding(0)
         };
         var subtitle = new Label
         {
@@ -675,11 +693,12 @@ public sealed class MainForm : Form
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             ForeColor = DarkPalette.TextMuted,
             AutoSize = true,
-            Location = new Point(1, 22)
+            Margin = new Padding(0, 3, 0, 0)
         };
+        // FlowLayoutPanel stacks title above subtitle with content-driven heights —
+        // they can never collide, even when fonts scale up with the system DPI.
         titlePanel.Controls.Add(title);
         titlePanel.Controls.Add(subtitle);
-        titlePanel.Height = 42;
 
         var statusLayout = new TableLayoutPanel
         {
@@ -830,7 +849,6 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
             Margin = new Padding(0, 2, 0, 2)
@@ -933,11 +951,14 @@ public sealed class MainForm : Form
             Margin = new Padding(0, 0, 0, 2)
         };
 
+        // Full-width flow rows: AutoSize WITHOUT GrowAndShrink so the panel takes the
+        // whole cell width and reports a correct wrapped height — with GrowAndShrink
+        // the unconstrained preferred size collapsed these rows into overlapping
+        // garbled text at narrow widths.
         var directApiRow = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
             Margin = new Padding(0, 1, 0, 2)
@@ -948,7 +969,6 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
             Margin = new Padding(0, 1, 0, 4)
