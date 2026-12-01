@@ -281,29 +281,30 @@ public sealed class DarkThemeAndConfigSyncTests : IDisposable
     public void AppSource_DarkThemeConfigSyncCardsStatsAndProgressWiring()
     {
         var repoRoot = FindRepoRoot();
-        var mainFormPath = Path.Combine(repoRoot, "src", "GameSaveManager.App", "Forms", "MainForm.cs");
-        var source = File.ReadAllText(mainFormPath, Encoding.UTF8);
+        var source = File.ReadAllText(
+            Path.Combine(repoRoot, "src", "GameSaveManager.App", "MainWindow.xaml.cs"), Encoding.UTF8);
+        var xaml = File.ReadAllText(
+            Path.Combine(repoRoot, "src", "GameSaveManager.App", "MainWindow.xaml"), Encoding.UTF8);
 
-        // Dark title bar + palette
+        // Dark title bar (WPF interop) + terminal log
         Assert.Contains("DwmSetWindowAttribute", File.ReadAllText(
-            Path.Combine(repoRoot, "src", "GameSaveManager.App", "Theme", "DarkTitleBarHelper.cs"), Encoding.UTF8), StringComparison.Ordinal);
-        Assert.Contains("DarkPalette.Base", source, StringComparison.Ordinal);
-        Assert.Contains("Cascadia Mono", source, StringComparison.Ordinal);
-        Assert.Contains("RichTextBox", source, StringComparison.Ordinal);
+            Path.Combine(repoRoot, "src", "GameSaveManager.App", "Theme", "WpfDarkTitleBarHelper.cs"), Encoding.UTF8), StringComparison.Ordinal);
+        Assert.Contains("Cascadia Mono", xaml, StringComparison.Ordinal);
+        Assert.Contains("RichTextBox", xaml, StringComparison.Ordinal);
 
         // Config auto-sync wiring
         Assert.Contains("AppConfigDriveFolderUrl", source, StringComparison.Ordinal);
-        Assert.Contains("Sync Config Now", source, StringComparison.Ordinal);
+        Assert.Contains("Sync Config Now", xaml, StringComparison.Ordinal);
         Assert.Contains("ConfigDriveSyncService", source, StringComparison.Ordinal);
         Assert.Contains("Config synced to Drive", source, StringComparison.Ordinal);
 
         // Game cards + cover art + stats + progress + themes
-        Assert.Contains("GameCardControl", source, StringComparison.Ordinal);
+        Assert.Contains("GameCardsList", xaml, StringComparison.Ordinal);
         Assert.Contains("SelectImageFile", source, StringComparison.Ordinal);
         Assert.Contains("SaveFolderStatsService", source, StringComparison.Ordinal);
-        Assert.Contains("AccentProgressBar", source, StringComparison.Ordinal);
+        Assert.Contains("ProgressBackup", xaml, StringComparison.Ordinal);
         Assert.Contains("AccentThemeService", source, StringComparison.Ordinal);
-        Assert.Contains("Save Profile Changes", source, StringComparison.Ordinal);
+        Assert.Contains("Save Profile Changes", xaml, StringComparison.Ordinal);
     }
 
     private static string FindRepoRoot()

@@ -1,0 +1,447 @@
+<Window x:Class="GameSaveManager.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="GameSaveManager — Cloud Save Launcher"
+        Width="1080" Height="700" MinWidth="820" MinHeight="540"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource CanvasBrush}"
+        FontFamily="{StaticResource LauncherFontFamily}"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        AllowDrop="True"
+        DragEnter="WindowDragEnter"
+        Drop="WindowDragDrop">
+    <Window.Resources>
+        <!-- Accent pill badge style -->
+        <Style x:Key="PillBadgeStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="Background" Value="{StaticResource FieldBrush}"/>
+            <Setter Property="Padding" Value="9,3"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="PillBadgeTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+        <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Margin" Value="0,10,0,5"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ══════════════════ TOP HEADER BAR ══════════════════ -->
+        <Border Grid.Row="0" Background="{StaticResource CardBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="16,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="GAMESAVEMANAGER" FontSize="19" FontWeight="Bold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <Border Style="{StaticResource PillBadgeStyle}" Margin="10,0,0,0">
+                            <TextBlock x:Name="LblWordmarkBadge" Text="CLOUD SAVE LAUNCHER"
+                                       Style="{StaticResource PillBadgeTextStyle}"
+                                       Foreground="{StaticResource AccentBrush}"/>
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                        <Border Style="{StaticResource PillBadgeStyle}">
+                            <TextBlock x:Name="LblSyncStatus" Text="Hybrid Mode"
+                                       Style="{StaticResource PillBadgeTextStyle}"
+                                       Foreground="{StaticResource TextSecondaryBrush}"/>
+                        </Border>
+                        <Border x:Name="AutoBackupPill" Style="{StaticResource PillBadgeStyle}"
+                                Background="#12250F" Margin="8,0,0,0" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="AutoBackupPulseDot" Width="8" Height="8"
+                                         Fill="{StaticResource SuccessBrush}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="AutoBackupPillText" Text="Auto-Backup Active"
+                                           Style="{StaticResource PillBadgeTextStyle}"
+                                           Foreground="{StaticResource SuccessBrush}" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Accent:" Foreground="{StaticResource TextSecondaryBrush}"
+                               FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                    <ComboBox x:Name="CmbAccentTheme" Style="{StaticResource DarkComboStyle}"
+                              Width="160" Margin="0,0,10,0"/>
+                    <Button x:Name="BtnQuickConfigSync" Content="Config &amp; Sync"
+                            Style="{StaticResource CompactButtonStyle}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ══════════════════ BODY: SIDEBAR + WORKSPACE ══════════════════ -->
+        <Grid Grid.Row="1" Margin="10,10,10,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="240"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ────────── LEFT SIDEBAR — GAME LIBRARY ────────── -->
+            <Border Grid.Column="0" Background="{StaticResource CardBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="12" Margin="0,0,10,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="GAME LIBRARY" FontSize="12" FontWeight="Bold"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,9"/>
+
+                    <Button Grid.Row="1" x:Name="BtnAddGame" Content="+ Add Game"
+                            Style="{StaticResource GamingButtonStyle}" Padding="0,9"
+                            Margin="0,0,0,12" FontSize="12.5"/>
+
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="GameCardsList" ItemsSource="{Binding GameCards}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="CardRoot" Background="{StaticResource CardColor}"
+                                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                            CornerRadius="8" Padding="10,9" Margin="0,0,0,8" Cursor="Hand"
+                                            MouseLeftButtonDown="CardClicked"
+                                            DragEnter="CardDragEnter" Drop="CardDragDrop"
+                                            Tag="{Binding Id}"
+                                            RenderTransformOrigin="0.5,0.5"
+                                            ToolTip="Drag &amp; drop a .png/.jpg onto a card to set its cover art.">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="CardScale" ScaleX="1" ScaleY="1"/>
+                                        </Border.RenderTransform>
+                                        <Border.Resources>
+                                            <Storyboard x:Key="CardHoverIn">
+                                                <DoubleAnimation Storyboard.TargetName="CardScale"
+                                                                 Storyboard.TargetProperty="ScaleX"
+                                                                 To="1.02" Duration="0:0:0.15" EasingFunction="BackEase"/>
+                                                <DoubleAnimation Storyboard.TargetName="CardScale"
+                                                                 Storyboard.TargetProperty="ScaleY"
+                                                                 To="1.02" Duration="0:0:0.15" EasingFunction="BackEase"/>
+                                            </Storyboard>
+                                            <Storyboard x:Key="CardHoverOut">
+                                                <DoubleAnimation Storyboard.TargetName="CardScale"
+                                                                 Storyboard.TargetProperty="ScaleX"
+                                                                 To="1" Duration="0:0:0.15"/>
+                                                <DoubleAnimation Storyboard.TargetName="CardScale"
+                                                                 Storyboard.TargetProperty="ScaleY"
+                                                                 To="1" Duration="0:0:0.15"/>
+                                            </Storyboard>
+                                        </Border.Resources>
+                                        <Border.Triggers>
+                                            <EventTrigger RoutedEvent="MouseEnter">
+                                                <BeginStoryboard Storyboard="{StaticResource CardHoverIn}"/>
+                                            </EventTrigger>
+                                            <EventTrigger RoutedEvent="MouseLeave">
+                                                <BeginStoryboard Storyboard="{StaticResource CardHoverOut}"/>
+                                            </EventTrigger>
+                                        </Border.Triggers>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
+                                                    Background="{StaticResource FieldBrush}" VerticalAlignment="Center">
+                                                <Border.Clip>
+                                                    <RectangleGeometry Rect="0,0,48,48" RadiusX="8" RadiusY="8"/>
+                                                </Border.Clip>
+                                                <Image Source="{Binding Cover}" Width="48" Height="48"
+                                                       Stretch="UniformToFill"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,6,0">
+                                                <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="Bold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Status}" FontSize="11.5"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                                           Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <Border Grid.Column="2" x:Name="StatusBadge"
+                                                    CornerRadius="8" Padding="7,3"
+                                                    Background="{StaticResource FieldBrush}"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="Bold"
+                                                           Foreground="{Binding BadgeBrush}"/>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                            <Setter TargetName="CardRoot" Property="BorderBrush"
+                                                    Value="{DynamicResource AccentBrush}"/>
+                                            <Setter TargetName="CardRoot" Property="Background"
+                                                    Value="{StaticResource CardColorElevated}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <Grid Grid.Row="3" Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" x:Name="BtnDuplicate" Content="Duplicate"
+                                Style="{StaticResource CompactButtonStyle}" Margin="0,0,8,0"/>
+                        <Button Grid.Column="1" x:Name="BtnDelete" Content="Delete"
+                                Style="{StaticResource CompactButtonStyle}"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- ────────── RIGHT WORKSPACE ────────── -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- HERO BANNER (always visible — pinned top row) -->
+                <Border Grid.Row="0" x:Name="HeroGrid" Background="{StaticResource CardBrush}"
+                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                        CornerRadius="10" Padding="14" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Column="0" Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <Border Width="72" Height="72" CornerRadius="10"
+                                        Background="{StaticResource FieldBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        AllowDrop="True" DragEnter="WindowDragEnter" Drop="CoverPreviewDragDrop"
+                                        ToolTip="Cover art preview. Drag &amp; drop a .png/.jpg here or click Set Cover.">
+                                    <Border.Clip>
+                                        <RectangleGeometry Rect="0,0,72,72" RadiusX="10" RadiusY="10"/>
+                                    </Border.Clip>
+                                    <Image x:Name="PicCoverPreview" Width="72" Height="72" Stretch="UniformToFill"/>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button x:Name="BtnSetCover" Content="Set Cover"
+                                            Style="{StaticResource CompactButtonStyle}" FontSize="11" Padding="8,4"/>
+                                    <Button x:Name="BtnClearCover" Content="Clear"
+                                            Style="{StaticResource CompactButtonStyle}" FontSize="11" Padding="8,4"
+                                            Margin="5,0,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
+                                <TextBlock x:Name="LblHeroGameTitle" Text="Select a game" FontSize="18"
+                                           FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="LblSaveStats" Text="No local save yet" FontSize="12.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,5,0,0"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,7,0,0"
+                                        HorizontalAlignment="Left">
+                                    <TextBlock x:Name="LblGameStatusPill" Text="NO GAME SELECTED"
+                                               Style="{StaticResource PillBadgeTextStyle}"
+                                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Pinned, always-visible gaming action buttons -->
+                        <Grid Grid.Column="1" Grid.Row="0" VerticalAlignment="Center" Margin="16,0,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" x:Name="BtnBackupNow" Content="BACKUP NOW"
+                                    Style="{StaticResource GamingButtonStyle}" MinWidth="150"
+                                    Margin="0,0,12,0" ToolTip="Zip the save folder and upload it to Google Drive (one click)."/>
+                            <Button Grid.Column="1" x:Name="BtnRestoreNow" Content="RESTORE SAVE"
+                                    Style="{StaticResource SteelButtonStyle}" MinWidth="150"
+                                    AllowDrop="True" DragEnter="WindowDragEnter" Drop="RestoreButtonDragDrop"
+                                    ToolTip="Pick a .zip via the kiosk-safe browser, or drag &amp; drop a .zip onto this button."/>
+                        </Grid>
+
+                        <ProgressBar Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="2"
+                                     x:Name="ProgressBackup" Style="{StaticResource GamingProgressStyle}"
+                                     Minimum="0" Maximum="100" Height="8" Margin="0,12,0,0"
+                                     Visibility="Collapsed"/>
+                    </Grid>
+                </Border>
+
+                <!-- CLEAN TABS -->
+                <TabControl Grid.Row="1" x:Name="TabsMain" Style="{StaticResource LauncherTabStyle}"
+                            ItemContainerStyle="{StaticResource LauncherTabItemStyle}"
+                            SelectionChanged="TabsMain_SelectionChanged">
+                    <TabItem Header="Overview &amp; Auto-Backup">
+                        <ScrollViewer x:Name="OverviewScroll" VerticalScrollBarVisibility="Auto"
+                                      SizeChanged="OverviewScroll_SizeChanged">
+                            <Grid Margin="12,10,12,10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <RadioButton Grid.Row="0" x:Name="RbHybridMode" Style="{StaticResource GamingRadioStyle}"
+                                         GroupName="UploadMode" Content="Zero-Setup Hybrid Mode (Open Drive in Browser + Highlight .zip)"
+                                         IsChecked="True" Margin="0,8,0,8"/>
+
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <RadioButton Grid.Column="0" x:Name="RbDirectApiMode" Style="{StaticResource GamingRadioStyle}"
+                                             GroupName="UploadMode" Margin="0,8,0,8"
+                                             Content="Direct Google Drive API Upload (Requires credentials.json)"/>
+                                <Button Grid.Column="1" x:Name="BtnRefreshCredentials" Content="Re-check credentials"
+                                        Style="{StaticResource CompactButtonStyle}" Margin="10,0,8,0"
+                                        VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" x:Name="LblCredentialsBadge" Text=""
+                                           FontSize="11" VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                            </Grid>
+
+                            <Grid Grid.Row="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Grid.Column="0" x:Name="ChkAutoBackup" Style="{StaticResource GamingCheckStyle}"
+                                          Content="Auto-Backup every" Margin="0,8,8,8" VerticalAlignment="Center"/>
+                                <ComboBox Grid.Column="1" x:Name="CmbAutoBackupMinutes" Style="{StaticResource DarkComboStyle}"
+                                          Width="96" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" x:Name="LblAutoBackupHint" Text="while app stays open"
+                                           FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </Grid>
+
+                            <!-- Dark terminal activity log fills remaining height -->
+                            <Border Grid.Row="3" x:Name="LogOverviewCard" Background="#0A0D12"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="8" Padding="10" Margin="0,10,0,0">
+                                <RichTextBox VerticalAlignment="Stretch" FontSize="12"
+                                             x:Name="ActivityLog"
+                                             FontFamily="Cascadia Mono, Cascadia Code, Consolas"
+                                             Background="Transparent"
+                                             Foreground="{StaticResource TextPrimaryBrush}"
+                                             BorderThickness="0"
+                                             IsReadOnly="True"
+                                             VerticalScrollBarVisibility="Auto"/>
+                            </Border>
+                        </Grid>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <TabItem Header="Game Paths &amp; Settings">
+                        <ScrollViewer x:Name="PathsScroll" VerticalScrollBarVisibility="Auto">
+                            <StackPanel MaxWidth="720" HorizontalAlignment="Left" Margin="16,12,16,16">
+                                <TextBlock Text="Game Display Name:" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox x:Name="TxtDisplayName" Style="{StaticResource FieldBoxStyle}"/>
+
+                                <TextBlock Text="Source Save Folder Path (%USERPROFILE%, %APPDATA%, %LOCALAPPDATA% — or drag folder here):"
+                                           Style="{StaticResource FieldLabelStyle}" TextWrapping="Wrap"/>
+                                <TextBox x:Name="TxtSaveFolderPath" Style="{StaticResource FieldBoxStyle}"
+                                         AllowDrop="True" DragEnter="WindowDragEnter" Drop="SavePathBoxDragDrop"
+                                         Tag="%USERPROFILE%\Documents\My Game\76561198…"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button x:Name="BtnBrowseSaveFolder" Content="Browse..."
+                                            Style="{StaticResource CompactButtonStyle}" Margin="0,0,8,0"/>
+                                    <Button x:Name="BtnUsePortableVar" Content="Use %USERPROFILE%"
+                                            Style="{StaticResource CompactButtonStyle}" Margin="0,0,8,0"/>
+                                    <Button x:Name="BtnOpenSaveFolder" Content="Open Folder"
+                                            Style="{StaticResource CompactButtonStyle}"/>
+                                </StackPanel>
+                                <TextBlock x:Name="LblResolvedSavePath" Text="" FontSize="11.5"
+                                           Foreground="{StaticResource TextTertiaryBrush}" Margin="0,8,0,0"
+                                           TextTrimming="CharacterEllipsis"/>
+
+                                <TextBlock Text="Target Google Drive Folder URL:" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox x:Name="TxtDriveUrl" Style="{StaticResource FieldBoxStyle}"
+                                         Tag="https://drive.google.com/drive/folders/…"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button x:Name="BtnOpenDriveUrl" Content="Open Drive"
+                                            Style="{StaticResource CompactButtonStyle}"/>
+                                </StackPanel>
+
+                                <Button x:Name="BtnSaveProfile" Content="Save Profile Changes"
+                                        Style="{StaticResource GamingButtonStyle}" MinWidth="200"
+                                        HorizontalAlignment="Left" Margin="0,18,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <TabItem Header="Cloud Sync &amp; Config">
+                        <ScrollViewer x:Name="ConfigScroll" VerticalScrollBarVisibility="Auto">
+                            <StackPanel MaxWidth="720" HorizontalAlignment="Left" Margin="16,12,16,16">
+                                <TextBlock x:Name="LblConfigStatus" Text="Config: discovering profiles.json..."
+                                           FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+
+                                <TextBlock Text="App Config Drive Folder URL (auto-syncs profiles.json):"
+                                           Style="{StaticResource FieldLabelStyle}" TextWrapping="Wrap"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" x:Name="TxtAppConfigDriveUrl" Style="{StaticResource FieldBoxStyle}"
+                                             Tag="https://drive.google.com/drive/folders/…"/>
+                                    <Button Grid.Column="1" x:Name="BtnOpenAppConfigDrive" Content="Open"
+                                            Style="{StaticResource CompactButtonStyle}" Margin="8,0,0,0"
+                                            VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <WrapPanel Margin="0,14,0,0">
+                                    <Button x:Name="BtnSyncConfigNow" Content="Sync Config Now"
+                                            Style="{StaticResource CompactButtonStyle}" Margin="0,0,8,8"/>
+                                    <Button x:Name="BtnExportConfig" Content="Export profiles.json"
+                                            Style="{StaticResource CompactButtonStyle}" Margin="0,0,8,8"/>
+                                    <Button x:Name="BtnImportConfig" Content="Import profiles.json"
+                                            Style="{StaticResource CompactButtonStyle}" Margin="0,0,8,8"/>
+                                    <Button x:Name="BtnCopySyncCode" Content="Copy Sync Code"
+                                            Style="{StaticResource CompactButtonStyle}" Margin="0,0,8,8"/>
+                                    <Button x:Name="BtnPasteSyncCode" Content="Paste Sync Code"
+                                            Style="{StaticResource CompactButtonStyle}"/>
+                                </WrapPanel>
+
+                                <TextBlock Text="While Direct Google Drive API is active, Save Profile Changes and Export Config auto-sync profiles.json in place (PATCH/POST)."
+                                           FontSize="11.5" Foreground="{StaticResource TextTertiaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,12,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

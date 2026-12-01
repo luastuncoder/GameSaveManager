@@ -53,7 +53,7 @@ public sealed class PublishedExecutableVerificationTests
 
         string? Prop(string name) => doc.Descendants().FirstOrDefault(e => e.Name.LocalName == name)?.Value;
         Assert.Equal("WinExe", Prop("OutputType"));
-        Assert.Equal("true", Prop("UseWindowsForms"));
+        Assert.Equal("true", Prop("UseWPF"));
         Assert.Equal("true", Prop("EnableWindowsTargeting"));
         Assert.Equal("app.manifest", Prop("ApplicationManifest"));
         Assert.Equal("GameSaveManager", Prop("AssemblyName"));
@@ -166,26 +166,25 @@ public sealed class PublishedExecutableVerificationTests
     public void MainForm_ConfiguresResponsiveDpiScalingAutoScrollCompactMinimumSizeAndWrappingFlows()
     {
         var repoRoot = FindRepoRoot();
-        var mainFormPath = Path.Combine(repoRoot, "src", "GameSaveManager.App", "Forms", "MainForm.cs");
-        var source = File.ReadAllText(mainFormPath, Encoding.UTF8);
+        var appDir = Path.Combine(repoRoot, "src", "GameSaveManager.App");
+        var xaml = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml"), Encoding.UTF8);
+        var csproj = File.ReadAllText(Path.Combine(appDir, "GameSaveManager.App.csproj"), Encoding.UTF8);
 
-        Assert.Contains("AutoScaleMode = AutoScaleMode.Dpi", source, StringComparison.Ordinal);
-        Assert.Contains("MinimumSize = new Size(820, 540)", source, StringComparison.Ordinal);
-        Assert.Contains("AutoScroll = true", source, StringComparison.Ordinal);
+        Assert.Contains("MinWidth=\"820\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("MinHeight=\"540\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("UseLayoutRounding=\"True\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("TextOptions.TextFormattingMode=\"Display\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("ScrollViewer", xaml, StringComparison.Ordinal);
+        Assert.Contains("<UseWPF>true</UseWPF>", csproj, StringComparison.Ordinal);
+        Assert.DoesNotContain("UseWindowsForms", csproj, StringComparison.Ordinal);
 
-        // Single launcher layout: no size-collapsing flow configs, no absolute
-        // positioning, and no remnants of the removed dual-UI mode system.
-        Assert.DoesNotContain("WrapContents = false", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("Location = new Point(", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("UiModeService", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("UiModeSwitcher", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("DarkRadioButton", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("DarkCheckBox", source, StringComparison.Ordinal);
-
-        Assert.DoesNotContain("SizeType.Absolute, 275F", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("SizeType.Absolute, 125F", source, StringComparison.Ordinal);
+        // Single launcher layout: no dual-UI mode remnants anywhere in the shell code.
+        var mainCode = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml.cs"), Encoding.UTF8);
+        Assert.DoesNotContain("UiModeService", mainCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("UiModeSwitcher", mainCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("DarkRadioButton", mainCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("DarkCheckBox", mainCode, StringComparison.Ordinal);
     }
-
     [Fact]
     public void AppSource_UsesCustomKioskPickerDragDropAndSafeExplorerFallbackWithoutRestrictedShellDialogs()
     {
@@ -214,12 +213,13 @@ public sealed class PublishedExecutableVerificationTests
             }
         }
 
-        var mainFormPath = Path.Combine(appDir, "Forms", "MainForm.cs");
-        var mainFormSource = File.ReadAllText(mainFormPath, Encoding.UTF8);
+        var mainCode = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml.cs"), Encoding.UTF8);
+        var mainXaml = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml"), Encoding.UTF8);
 
-        Assert.Contains("AllowDrop = true", mainFormSource, StringComparison.Ordinal);
-        Assert.Contains("_txtSaveFolderPath.AllowDrop = true", mainFormSource, StringComparison.Ordinal);
-        Assert.Contains("_btnRestoreNow.AllowDrop = true", mainFormSource, StringComparison.Ordinal);
-        Assert.Contains("CustomPathPickerDialog", mainFormSource, StringComparison.Ordinal);
+        Assert.Contains("AllowDrop=\"True\"", mainXaml, StringComparison.Ordinal);
+        Assert.Contains("KioskPathPickerWindow", mainCode, StringComparison.Ordinal);
+        Assert.Contains("DropTargetSurface.SaveFolderPathBox", mainCode, StringComparison.Ordinal);
+        Assert.Contains("DropTargetSurface.RestoreButton", mainCode, StringComparison.Ordinal);
+        Assert.Contains("DropTargetSurface.GameCard", mainCode, StringComparison.Ordinal);
     }
 }
