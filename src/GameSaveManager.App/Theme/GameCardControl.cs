@@ -21,29 +21,29 @@ public sealed class GameCardControl : UserControl
 
     public GameCardControl()
     {
-        Height = 68;
-        MinimumSize = new Size(0, 68);
+        Height = 80;
+        MinimumSize = new Size(0, 80);
         Dock = DockStyle.Top;
         BackColor = DarkPalette.Elevated;
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
 
-        _picCover.Location = new Point(8, 6);
-        _picCover.Size = new Size(56, 56);
+        _picCover.Location = new Point(8, 10);
+        _picCover.Size = new Size(60, 60);
         _picCover.SizeMode = PictureBoxSizeMode.Zoom;
         _picCover.BackColor = DarkPalette.Base;
         _picCover.Cursor = Cursors.Hand;
 
-        _lblTitle.Location = new Point(74, 10);
-        _lblTitle.Size = new Size(220, 22);
+        _lblTitle.Location = new Point(78, 14);
+        _lblTitle.Size = new Size(220, 24);
         _lblTitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         _lblTitle.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
         _lblTitle.ForeColor = DarkPalette.TextPrimary;
         _lblTitle.AutoEllipsis = true;
         _lblTitle.Cursor = Cursors.Hand;
 
-        _lblSubtitle.Location = new Point(74, 34);
-        _lblSubtitle.Size = new Size(220, 20);
+        _lblSubtitle.Location = new Point(78, 42);
+        _lblSubtitle.Size = new Size(220, 24);
         _lblSubtitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         _lblSubtitle.Font = new Font("Segoe UI", 8F, FontStyle.Regular);
         _lblSubtitle.ForeColor = DarkPalette.TextSecondary;
@@ -71,7 +71,7 @@ public sealed class GameCardControl : UserControl
             ? "Never backed up"
             : $"Last backup {SaveFolderStatsService.FormatRelativeTime(lastBackupUtc)}";
 
-        var thumbnail = CoverImageHelper.LoadThumbnail(profile.CoverImagePath, 56, 56);
+        var thumbnail = CoverImageHelper.LoadThumbnail(profile.CoverImagePath, 60, 60);
         if (thumbnail is not null)
         {
             var old = _picCover.Image;
@@ -81,7 +81,7 @@ public sealed class GameCardControl : UserControl
         else
         {
             var old = _picCover.Image;
-            _picCover.Image = CoverImageHelper.CreateMonogramBitmap(profile.DisplayName, accent, 56);
+            _picCover.Image = CoverImageHelper.CreateMonogramBitmap(profile.DisplayName, accent, 60);
             old?.Dispose();
         }
 

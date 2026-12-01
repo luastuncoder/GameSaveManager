@@ -7,6 +7,8 @@ public sealed class ProfileStoreData
 
     public const string DefaultAccentThemeId = "geforce-green";
 
+    public const string DefaultUiModeId = "gaming-tool";
+
     public int SchemaVersion { get; set; } = 1;
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public string? SelectedProfileId { get; set; }
@@ -19,6 +21,9 @@ public sealed class ProfileStoreData
 
     /// <summary>Accent theme id (geforce-green, cyber-blue, crimson-spider, violet-neon).</summary>
     public string AccentThemeId { get; set; } = DefaultAccentThemeId;
+
+    /// <summary>UI mode id (gaming-tool, agent-choice).</summary>
+    public string UiModeId { get; set; } = DefaultUiModeId;
 
     /// <summary>UTC timestamp of the last successful profiles.json Drive sync.</summary>
     public DateTimeOffset? LastConfigSyncUtc { get; set; }

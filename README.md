@@ -72,7 +72,12 @@ dotnet test GameSaveManager.sln
 - **Live Save Stats & Progress:** Compact stats bar (`24.6 MB • 14 files • Last backed up 8m ago`) plus an accent progress bar during compression and Drive uploads.
 - **Accent Theme Presets:** *GeForce Green*, *Cyber Blue*, *Crimson Spider*, *Violet Neon* — selectable in the top bar and saved in `profiles.json`.
 
-### 6. Automatic `profiles.json` Drive Sync
+### 6. Dual-UI Modes & Embedded App Icon
+- **UI Mode Switcher** (top bar, saved in `profiles.json`): toggle between **Gaming Tool** (bold immersive hero-header layout with stacked cards) and **Agent's Choice** (calm command-deck with tabbed Profile / Backup & Restore / Config & Sync progressive disclosure). Both modes share all controls, drag-and-drop, pickers, and Drive sync.
+- **Custom App Icon:** multi-resolution `GameSaveManager.ico` embedded via `<ApplicationIcon>` so `GameSaveManager.exe` shows the custom icon in Explorer, taskbar, and title bar.
+- **Readable Disabled Controls:** custom-drawn `DarkRadioButton`/`DarkCheckBox` keep labels legible (muted light-gray) when disabled on dark backgrounds; game cards use taller breathing room to prevent text clipping at any DPI.
+
+### 7. Automatic `profiles.json` Drive Sync
 - **App Config Drive Folder URL** (default `https://drive.google.com/drive/folders/1nI6OZAUm6HvOOBZ4HGKrtDN_wGCYyKMg`) stored inside `profiles.json`.
 - While **Direct Google Drive API Upload** is active, **Save Profile Changes** and **Export Config** automatically upload/update `profiles.json` in place on Drive (`PATCH` if it already exists, `POST` to create), so config edits survive GeForce NOW session wipes without manual re-uploads.
 - **Sync Config Now** button + top-bar sync status indicator (`Config synced to Drive • HH:mm`).

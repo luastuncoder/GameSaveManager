@@ -179,6 +179,7 @@ public static class ProfileStoreService
         }
 
         store.AccentThemeId = AccentThemeService.NormalizeThemeId(store.AccentThemeId);
+        store.UiModeId = UiModeService.NormalizeModeId(store.UiModeId);
         store.LastConfigSyncFileId ??= string.Empty;
 
         foreach (var profile in store.Profiles)
