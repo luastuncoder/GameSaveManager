@@ -105,6 +105,9 @@
                                 <Setter TargetName="Bd" Property="Effect" Value="{x:Null}"/>
                                 <Setter Property="Foreground" Value="#5B6B84"/>
                             </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#C6F36B"/>
+                            </Trigger>
                             <EventTrigger RoutedEvent="MouseEnter">
                                 <BeginStoryboard>
                                     <Storyboard>
@@ -184,6 +187,9 @@
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
                                 <Setter TargetName="Bd" Property="Effect" Value="{x:Null}"/>
                                 <Setter Property="Foreground" Value="#5B6B84"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#6FA8DC"/>
                             </Trigger>
                             <EventTrigger RoutedEvent="MouseEnter">
                                 <BeginStoryboard>

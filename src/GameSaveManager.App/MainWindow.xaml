@@ -132,10 +132,18 @@
                                             <Storyboard x:Key="CardHoverIn">
                                                 <DoubleAnimation Storyboard.TargetName="CardScale"
                                                                  Storyboard.TargetProperty="ScaleX"
-                                                                 To="1.02" Duration="0:0:0.15" EasingFunction="BackEase"/>
+                                                                 To="1.02" Duration="0:0:0.15">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <BackEase EasingMode="EaseOut" Amplitude="1.4"/>
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
                                                 <DoubleAnimation Storyboard.TargetName="CardScale"
                                                                  Storyboard.TargetProperty="ScaleY"
-                                                                 To="1.02" Duration="0:0:0.15" EasingFunction="BackEase"/>
+                                                                 To="1.02" Duration="0:0:0.15">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <BackEase EasingMode="EaseOut" Amplitude="1.4"/>
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
                                             </Storyboard>
                                             <Storyboard x:Key="CardHoverOut">
                                                 <DoubleAnimation Storyboard.TargetName="CardScale"

@@ -14,6 +14,14 @@ public partial class App : Application
 {
     private const string CrashLogFileName = "GameSaveManager-crash.log";
 
+    /// <summary>
+    /// Messages already surfaced in a dialog this session. Layout exceptions can
+    /// re-throw on every resize/layout pass — without this set the user gets a
+    /// dialog storm (38 identical dialogs in one crash log). First occurrence of
+    /// each unique error shows a dialog; repeats are logged-only.
+    /// </summary>
+    private readonly HashSet<string> _recentDialogErrors = new(StringComparer.Ordinal);
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -25,13 +33,20 @@ public partial class App : Application
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         WriteCrashLog(e.Exception);
-        MessageBox.Show(
-            $"GameSaveManager hit an unexpected error and recovered it safely.\n\n" +
-            $"{e.Exception.GetType().Name}: {e.Exception.Message}\n\n" +
-            $"Details were appended to {CrashLogFileName} next to the .exe (or Downloads/Desktop).",
-            "GameSaveManager — Recovered Error",
-            MessageBoxButton.OK,
-            MessageBoxImage.Warning);
+
+        var dialogKey = $"{e.Exception.GetType().Name}: {e.Exception.Message}";
+        if (_recentDialogErrors.Add(dialogKey))
+        {
+            MessageBox.Show(
+                $"GameSaveManager hit an unexpected error and recovered it safely.\n\n" +
+                $"{dialogKey}\n\n" +
+                $"Details were appended to {CrashLogFileName} next to the .exe (or Downloads/Desktop). " +
+                "Repeat occurrences of this error are logged silently.",
+                "GameSaveManager — Recovered Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
         e.Handled = true;
     }
 

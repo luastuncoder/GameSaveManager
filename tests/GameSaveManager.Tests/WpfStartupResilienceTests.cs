@@ -152,6 +152,40 @@ public sealed class WpfStartupResilienceTests
     }
 
     [Fact]
+    public void Xaml_NeverUsesAttributeSyntaxEasingFunctions()
+    {
+        // Crash-log root cause ('BackEase' is not a valid value for EasingFunction):
+        // EasingFunction takes an IEasingFunction INSTANCE - there is no string type
+        // converter, so attribute syntax EasingFunction="BackEase" throws
+        // ArgumentException the instant the template loads. Property-element syntax
+        // (<X.EasingFunction><BackEase .../></X.EasingFunction>) is required.
+        foreach (var file in AllXamlFiles)
+        {
+            var xaml = File.ReadAllText(file, Encoding.UTF8);
+            Assert.False(
+                Regex.IsMatch(xaml, @"EasingFunction\s*=\s*"""),
+                $"{Path.GetFileName(file)} uses invalid attribute-syntax EasingFunction — must use property-element syntax.");
+        }
+
+        // The animations do use easing (motion tokens), via element syntax.
+        var allXaml = string.Concat(AllXamlFiles.Select(f => File.ReadAllText(f, Encoding.UTF8)));
+        Assert.Matches("(?s)EasingMode=\"EaseOut\"", allXaml);
+        Assert.Matches("(?s)<BackEase", allXaml);
+    }
+
+    [Fact]
+    public void GlobalExceptionHandler_DeduplicatesRepeatedErrors_InsteadOfDialogStorms()
+    {
+        // Crash log showed the same layout exception re-thrown on every resize =>
+        // 38 identical dialogs. Each unique error may surface ONE dialog; repeats
+        // are logged-only. The handler must still mark exceptions handled.
+        Assert.Contains("_recentDialogErrors", AppCs, StringComparison.Ordinal);
+        Assert.Contains("HashSet<string>", AppCs, StringComparison.Ordinal);
+        Assert.Contains("e.Handled = true", AppCs, StringComparison.Ordinal);
+        Assert.Contains("WriteCrashLog(e.Exception)", AppCs, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void HexColorParser_HandlesThemeFormats_AndFallsBackForGarbage()
     {
         Assert.True(HexColorParser.TryParse("#76B900", out var green, out _));
