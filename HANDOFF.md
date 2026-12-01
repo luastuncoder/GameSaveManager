@@ -99,8 +99,9 @@ first 200 KB. `dotnet test` builds only the tests project — always build the A
   `WpfLauncherContractTests` (11) — they glob all `.xaml` and assert the contracts above.
 
 ## Continuing in a new chat
-1. Restore the repo (git bundle `GameSaveManager-e4005d1.bundle` → `git clone` from it, or
-   a GitHub remote once the repo is pushed) — full history included.
+1. Restore the repo (git bundle `GameSaveManager-5817b21.bundle` → `git clone` from it, or
+   clone `https://github.com/luastuncoder/GameSaveManager.git` once pushed) — full history included.
 2. Re-read `VERIFICATION_CHECKLIST.md` (rows 1–16) and run `SMOKE-TEST-WINDOWS.md` on a
    real Windows box; capture the 5 screenshots; verify zero new crash-log lines.
 3. Reinstall the .NET SDK (commands above) before any build/test/publish.
+4. `NEW-CHAT-PROMPT.md` is the ready-made opening prompt for the fresh chat.
