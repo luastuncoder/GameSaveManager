@@ -1,5 +1,6 @@
 using System.Drawing;
 using GameSaveManager.App.Services;
+using GameSaveManager.App.Theme;
 using GameSaveManager.Core.Models;
 using GameSaveManager.Core.Services;
 
@@ -16,29 +17,41 @@ public sealed class MainForm : Form
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly AutoBackupCoordinator _coordinator = new();
     private readonly System.Windows.Forms.Timer _autoBackupTimer = new();
+    private readonly System.Windows.Forms.Timer _progressTimer = new();
     private readonly ToolTip _toolTip = new();
 
     private ProfileStoreData _store = new();
     private string _activeConfigPath = string.Empty;
+    private string _selectedProfileId = string.Empty;
     private GoogleDriveClient? _driveClient;
     private bool _suppressUiEvents;
     private bool _isBusy;
+    private AccentThemeDefinition _currentTheme = AccentThemeService.DefaultTheme;
+    private Color _currentAccent = DarkPalette.ParseHex("#76B900");
 
     // Header / Config controls
     private readonly Label _lblConfigStatus = new();
+    private readonly Label _lblSyncStatus = new();
     private readonly Label _lblCredentialsBadge = new();
-    private readonly Button _btnExportConfig = new();
-    private readonly Button _btnImportConfig = new();
-    private readonly Button _btnCopySyncCode = new();
-    private readonly Button _btnPasteSyncCode = new();
+    private readonly RoundedButton _btnExportConfig = new();
+    private readonly RoundedButton _btnImportConfig = new();
+    private readonly RoundedButton _btnCopySyncCode = new();
+    private readonly RoundedButton _btnPasteSyncCode = new();
+    private readonly RoundedButton _btnSyncConfigNow = new();
+    private readonly TextBox _txtAppConfigDriveUrl = new();
+    private readonly Button _btnOpenAppConfigDrive = new();
+    private readonly ComboBox _cmbAccentTheme = new();
 
-    // Left profile list controls
-    private readonly ListBox _lstProfiles = new();
-    private readonly Button _btnNewProfile = new();
-    private readonly Button _btnDuplicateProfile = new();
-    private readonly Button _btnDeleteProfile = new();
+    // Left game library cards
+    private readonly Panel _profileCardsHost = new();
+    private readonly RoundedButton _btnNewProfile = new();
+    private readonly RoundedButton _btnDuplicateProfile = new();
+    private readonly RoundedButton _btnDeleteProfile = new();
 
     // Right profile editor controls
+    private readonly PictureBox _picCoverPreview = new();
+    private readonly Button _btnSetCover = new();
+    private readonly Button _btnClearCover = new();
     private readonly TextBox _txtDisplayName = new();
     private readonly TextBox _txtSaveFolderPath = new();
     private readonly Label _lblResolvedSavePath = new();
@@ -47,7 +60,9 @@ public sealed class MainForm : Form
     private readonly Button _btnOpenSaveFolder = new();
     private readonly TextBox _txtDriveUrl = new();
     private readonly Button _btnOpenDriveUrl = new();
-    private readonly Button _btnSaveProfile = new();
+    private readonly RoundedButton _btnSaveProfile = new();
+    private readonly Label _lblSaveStats = new();
+    private readonly AccentProgressBar _progressBackup = new();
 
     // Backup / Restore / Auto-Backup controls
     private readonly RadioButton _rbHybridMode = new();
@@ -56,8 +71,8 @@ public sealed class MainForm : Form
     private readonly CheckBox _chkAutoBackup = new();
     private readonly ComboBox _cmbAutoBackupMinutes = new();
     private readonly Label _lblAutoBackupHint = new();
-    private readonly Button _btnBackupNow = new();
-    private readonly Button _btnRestoreNow = new();
+    private readonly RoundedButton _btnBackupNow = new();
+    private readonly RoundedButton _btnRestoreNow = new();
 
     // Workspace layout containers tracked for responsive scroll sizing
     private readonly Panel _rightWorkspaceScrollPanel = new();
@@ -68,8 +83,8 @@ public sealed class MainForm : Form
     private TableLayoutPanel _bigButtonsGrid = null!;
     private bool _inScrollSync;
 
-    // Activity Log
-    private readonly TextBox _txtActivityLog = new();
+    // Activity Log (color-coded terminal style)
+    private readonly RichTextBox _txtActivityLog = new();
 
     public MainForm()
     {
@@ -89,6 +104,8 @@ public sealed class MainForm : Form
         {
             _autoBackupTimer.Stop();
             _autoBackupTimer.Dispose();
+            _progressTimer.Stop();
+            _progressTimer.Dispose();
             _toolTip.Dispose();
             _httpClient.Dispose();
         }
@@ -96,9 +113,16 @@ public sealed class MainForm : Form
         base.Dispose(disposing);
     }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        DarkTitleBarHelper.ApplyDarkTitleBar(this);
+    }
+
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        DarkTitleBarHelper.ApplyDarkTitleBar(this);
         SyncRightWorkspaceScrollLayout();
     }
 
@@ -119,9 +143,10 @@ public sealed class MainForm : Form
         Text = "GameSaveManager — Portable Cloud Save Backup & Restore";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(800, 540);
-        Size = new Size(920, 600);
+        Size = new Size(980, 640);
         Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
-        BackColor = Color.FromArgb(246, 248, 251);
+        BackColor = DarkPalette.Base;
+        ForeColor = DarkPalette.TextPrimary;
 
         var rootLayout = new TableLayoutPanel
         {
@@ -132,20 +157,23 @@ public sealed class MainForm : Form
         };
         rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 79F));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 21F));
+        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 76F));
+        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 24F));
 
-        // 1. Top Wipe-Proof Config Bar
+        // 1. Top Wipe-Proof Config Bar (dark gaming header)
         var topCard = CreateCardPanel();
         var topLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 2,
+            ColumnCount = 3,
+            RowCount = 4,
             AutoSize = true
         };
         topLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         topLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        topLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        topLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        topLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         topLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         topLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
@@ -153,8 +181,15 @@ public sealed class MainForm : Form
         _lblConfigStatus.AutoEllipsis = true;
         _lblConfigStatus.Dock = DockStyle.Fill;
         _lblConfigStatus.Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold);
-        _lblConfigStatus.ForeColor = Color.FromArgb(28, 41, 56);
+        _lblConfigStatus.ForeColor = DarkPalette.TextPrimary;
         _lblConfigStatus.Text = "Config: discovering profiles.json...";
+
+        _lblSyncStatus.AutoSize = true;
+        _lblSyncStatus.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+        _lblSyncStatus.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+        _lblSyncStatus.ForeColor = DarkPalette.TextMuted;
+        _lblSyncStatus.Text = "Drive sync: off";
+        _lblSyncStatus.Margin = new Padding(8, 2, 8, 0);
 
         _lblCredentialsBadge.AutoSize = true;
         _lblCredentialsBadge.Anchor = AnchorStyles.Right | AnchorStyles.Top;
@@ -174,16 +209,108 @@ public sealed class MainForm : Form
         ConfigureSecondaryButton(_btnImportConfig, "Import Config...");
         ConfigureSecondaryButton(_btnCopySyncCode, "Copy Sync Code");
         ConfigureSecondaryButton(_btnPasteSyncCode, "Paste Sync Code");
+        ConfigureAccentButton(_btnSyncConfigNow, "Sync Config Now");
+        _toolTip.SetToolTip(_btnSyncConfigNow, "Upload/update profiles.json in place on Google Drive (PATCH if it exists, POST to create). Runs automatically on Save Profile Changes and Export Config while Direct API is active.");
 
-        configButtonsFlow.Controls.AddRange([_btnExportConfig, _btnImportConfig, _btnCopySyncCode, _btnPasteSyncCode]);
+        configButtonsFlow.Controls.AddRange([_btnExportConfig, _btnImportConfig, _btnCopySyncCode, _btnPasteSyncCode, _btnSyncConfigNow]);
+
+        var lblAppConfigUrl = new Label
+        {
+            Text = "App Config Drive Folder URL (auto-syncs profiles.json):",
+            AutoSize = true,
+            ForeColor = DarkPalette.TextSecondary,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            Margin = new Padding(0, 4, 0, 1)
+        };
+
+        var appConfigRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, 0)
+        };
+        appConfigRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        appConfigRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        appConfigRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        StyleTextBox(_txtAppConfigDriveUrl);
+        _txtAppConfigDriveUrl.Dock = DockStyle.Fill;
+        _txtAppConfigDriveUrl.Margin = new Padding(0, 1, 6, 1);
+        _txtAppConfigDriveUrl.PlaceholderText = "https://drive.google.com/drive/folders/...";
+        _toolTip.SetToolTip(_txtAppConfigDriveUrl, "Google Drive folder where profiles.json is auto-synced. Stored inside profiles.json itself.");
+        ConfigureSecondaryButton(_btnOpenAppConfigDrive, "Open");
+        _btnOpenAppConfigDrive.Margin = Padding.Empty;
+        appConfigRow.Controls.Add(_txtAppConfigDriveUrl, 0, 0);
+        appConfigRow.Controls.Add(_btnOpenAppConfigDrive, 1, 0);
+
+        var themeRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = new Padding(0, 2, 0, 0)
+        };
+
+        var lblTheme = new Label
+        {
+            Text = "Accent Theme:",
+            AutoSize = true,
+            ForeColor = DarkPalette.TextSecondary,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            Margin = new Padding(0, 5, 4, 0)
+        };
+
+        _cmbAccentTheme.DropDownStyle = ComboBoxStyle.DropDownList;
+        _cmbAccentTheme.Width = 180;
+        _cmbAccentTheme.Margin = new Padding(0, 1, 6, 1);
+        _cmbAccentTheme.BackColor = DarkPalette.InputBackground;
+        _cmbAccentTheme.ForeColor = DarkPalette.TextPrimary;
+        foreach (var theme in AccentThemeService.AllThemes)
+        {
+            _cmbAccentTheme.Items.Add(theme.DisplayName);
+        }
+
+        var lblThemeHint = new Label
+        {
+            Text = "(saved in profiles.json)",
+            AutoSize = true,
+            ForeColor = DarkPalette.TextMuted,
+            Font = new Font("Segoe UI", 8F, FontStyle.Regular),
+            Margin = new Padding(0, 6, 0, 0)
+        };
+
+        themeRow.Controls.AddRange([lblTheme, _cmbAccentTheme, lblThemeHint]);
 
         topLayout.Controls.Add(_lblConfigStatus, 0, 0);
-        topLayout.Controls.Add(_lblCredentialsBadge, 1, 0);
+        topLayout.Controls.Add(_lblSyncStatus, 1, 0);
+        topLayout.Controls.Add(_lblCredentialsBadge, 2, 0);
         topLayout.Controls.Add(configButtonsFlow, 0, 1);
-        topLayout.SetColumnSpan(configButtonsFlow, 2);
+        topLayout.SetColumnSpan(configButtonsFlow, 3);
+        topLayout.Controls.Add(lblAppConfigUrl, 0, 2);
+        topLayout.SetColumnSpan(lblAppConfigUrl, 3);
+        topLayout.Controls.Add(appConfigRow, 0, 3);
+        topLayout.SetColumnSpan(appConfigRow, 3);
+        // Theme row lives in the header card footer via a second flow appended below the grid rows:
+        // (kept inside topLayout by expanding to 5 rows at runtime below)
         topCard.Controls.Add(topLayout);
 
-        // 2. Center Proportional Split (Left: Profiles 27%, Right: AutoScroll Workspace 73%)
+        // Append theme selector as a footer strip inside the top card
+        var themeFooter = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            AutoSize = true,
+            Height = 30,
+            BackColor = DarkPalette.Elevated
+        };
+        themeFooter.Controls.Add(themeRow);
+        themeRow.Dock = DockStyle.Fill;
+        topCard.Controls.Add(themeFooter);
+
+        // 2. Center Proportional Split (Left: Game Library 30%, Right: AutoScroll Workspace 70%)
         var centerGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -191,13 +318,13 @@ public sealed class MainForm : Form
             RowCount = 1,
             Margin = new Padding(0, 6, 0, 6)
         };
-        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 27F));
-        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 73F));
+        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
+        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 70F));
         centerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        // Left Card: Profile List
+        // Left Card: Game Library
         var leftCard = CreateCardPanel();
-        leftCard.MinimumSize = new Size(190, 0);
+        leftCard.MinimumSize = new Size(210, 0);
         leftCard.Margin = new Padding(0, 0, 8, 0);
 
         var leftLayout = new TableLayoutPanel
@@ -213,16 +340,18 @@ public sealed class MainForm : Form
 
         var lblProfilesHeader = new Label
         {
-            Text = "Game Profiles",
-            Font = new Font("Segoe UI Semibold", 9.75F, FontStyle.Bold),
-            ForeColor = Color.FromArgb(22, 32, 46),
+            Text = "Game Library",
+            Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold),
+            ForeColor = DarkPalette.TextPrimary,
             AutoSize = true,
             Margin = new Padding(0, 0, 0, 4)
         };
 
-        _lstProfiles.Dock = DockStyle.Fill;
-        _lstProfiles.IntegralHeight = false;
-        _lstProfiles.BorderStyle = BorderStyle.FixedSingle;
+        _profileCardsHost.Dock = DockStyle.Fill;
+        _profileCardsHost.AutoScroll = true;
+        _profileCardsHost.BackColor = DarkPalette.Elevated;
+        _profileCardsHost.Padding = new Padding(2);
+        _toolTip.SetToolTip(_profileCardsHost, "Select a game card. Drag & drop a .png/.jpg onto a card (or the window) to set its cover art.");
 
         var leftBtnGrid = new TableLayoutPanel
         {
@@ -254,7 +383,7 @@ public sealed class MainForm : Form
         leftBtnGrid.Controls.Add(_btnDeleteProfile, 2, 0);
 
         leftLayout.Controls.Add(lblProfilesHeader, 0, 0);
-        leftLayout.Controls.Add(_lstProfiles, 0, 1);
+        leftLayout.Controls.Add(_profileCardsHost, 0, 1);
         leftLayout.Controls.Add(leftBtnGrid, 0, 2);
         leftCard.Controls.Add(leftLayout);
 
@@ -262,6 +391,7 @@ public sealed class MainForm : Form
         _rightWorkspaceScrollPanel.Dock = DockStyle.Fill;
         _rightWorkspaceScrollPanel.AutoScroll = true;
         _rightWorkspaceScrollPanel.Margin = Padding.Empty;
+        _rightWorkspaceScrollPanel.BackColor = DarkPalette.Base;
 
         _rightStack.Location = Point.Empty;
         _rightStack.Anchor = AnchorStyles.Top | AnchorStyles.Left;
@@ -279,7 +409,7 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 8,
+            RowCount = 11,
             AutoSize = true
         };
         editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -287,13 +417,39 @@ public sealed class MainForm : Form
         var lblEditorHeader = new Label
         {
             Text = "Selected Game Profile",
-            Font = new Font("Segoe UI Semibold", 9.75F, FontStyle.Bold),
-            ForeColor = Color.FromArgb(22, 32, 46),
+            Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold),
+            ForeColor = DarkPalette.TextPrimary,
             AutoSize = true,
             Margin = new Padding(0, 0, 0, 2)
         };
 
+        // Cover art row: preview + Set/Clear buttons
+        var coverRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = new Padding(0, 2, 0, 2)
+        };
+
+        _picCoverPreview.Size = new Size(56, 56);
+        _picCoverPreview.SizeMode = PictureBoxSizeMode.Zoom;
+        _picCoverPreview.BackColor = DarkPalette.Base;
+        _picCoverPreview.Margin = new Padding(0, 0, 8, 0);
+        _picCoverPreview.AllowDrop = true;
+        _toolTip.SetToolTip(_picCoverPreview, "Cover art preview. Click Set Cover... to pick a .png/.jpg, or drag & drop an image here.");
+
+        ConfigureSecondaryButton(_btnSetCover, "Set Cover...");
+        _btnSetCover.Margin = new Padding(0, 16, 5, 0);
+        ConfigureSecondaryButton(_btnClearCover, "Clear");
+        _btnClearCover.Margin = new Padding(0, 16, 0, 0);
+        _toolTip.SetToolTip(_btnSetCover, "Pick a .png/.jpg cover image via the kiosk-safe browser (or drag & drop an image onto the game card).");
+        coverRow.Controls.AddRange([_picCoverPreview, _btnSetCover, _btnClearCover]);
+
         var lblName = CreateFieldLabel("Game Display Name:");
+        StyleTextBox(_txtDisplayName);
         _txtDisplayName.Dock = DockStyle.Fill;
         _txtDisplayName.Margin = new Padding(0, 0, 0, 2);
         _txtDisplayName.PlaceholderText = "Spider-Man Remastered";
@@ -311,6 +467,7 @@ public sealed class MainForm : Form
         saveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         _txtSaveFolderPath.AllowDrop = true;
+        StyleTextBox(_txtSaveFolderPath);
         _txtSaveFolderPath.Dock = DockStyle.Fill;
         _txtSaveFolderPath.Margin = new Padding(0, 1, 6, 1);
         _txtSaveFolderPath.PlaceholderText = @"%USERPROFILE%\Documents\Marvel's Spider-Man Remastered\76561197960287930";
@@ -336,7 +493,7 @@ public sealed class MainForm : Form
         _lblResolvedSavePath.Dock = DockStyle.Fill;
         _lblResolvedSavePath.TextAlign = ContentAlignment.MiddleLeft;
         _lblResolvedSavePath.Font = new Font("Segoe UI", 8F, FontStyle.Regular);
-        _lblResolvedSavePath.ForeColor = Color.FromArgb(95, 109, 126);
+        _lblResolvedSavePath.ForeColor = DarkPalette.TextMuted;
         _lblResolvedSavePath.Margin = new Padding(0, 0, 6, 0);
 
         var pathButtonsFlow = new FlowLayoutPanel
@@ -355,6 +512,17 @@ public sealed class MainForm : Form
         saveMetaAndHelpersRow.Controls.Add(_lblResolvedSavePath, 0, 0);
         saveMetaAndHelpersRow.Controls.Add(pathButtonsFlow, 1, 0);
 
+        // Live save stats bar + progress
+        _lblSaveStats.AutoSize = true;
+        _lblSaveStats.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+        _lblSaveStats.ForeColor = DarkPalette.TextSecondary;
+        _lblSaveStats.Margin = new Padding(0, 2, 0, 2);
+        _lblSaveStats.Text = "Save folder stats loading...";
+
+        _progressBackup.Dock = DockStyle.Fill;
+        _progressBackup.Margin = new Padding(0, 0, 0, 4);
+        _progressBackup.Visible = false;
+
         var lblDriveUrl = CreateFieldLabel("Target Google Drive Folder URL:");
         var driveInputRow = new TableLayoutPanel
         {
@@ -367,6 +535,7 @@ public sealed class MainForm : Form
         driveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         driveInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
+        StyleTextBox(_txtDriveUrl);
         _txtDriveUrl.Dock = DockStyle.Fill;
         _txtDriveUrl.Margin = new Padding(0, 1, 6, 1);
         _txtDriveUrl.PlaceholderText = "https://drive.google.com/drive/folders/...";
@@ -380,21 +549,25 @@ public sealed class MainForm : Form
             Margin = Padding.Empty
         };
         ConfigureSecondaryButton(_btnOpenDriveUrl, "Open Drive");
-        ConfigureAccentButton(_btnSaveProfile, "Save Profile", Color.FromArgb(37, 99, 235));
+        ConfigureAccentButton(_btnSaveProfile, "Save Profile Changes");
         _btnSaveProfile.Margin = Padding.Empty;
+        _toolTip.SetToolTip(_btnSaveProfile, "Saves this profile to profiles.json and, while Direct Google Drive API is active, auto-syncs profiles.json to Drive in place.");
         driveFooterPanel.Controls.AddRange([_btnOpenDriveUrl, _btnSaveProfile]);
 
         driveInputRow.Controls.Add(_txtDriveUrl, 0, 0);
         driveInputRow.Controls.Add(driveFooterPanel, 1, 0);
 
-        editorLayout.Controls.Add(lblEditorHeader);
-        editorLayout.Controls.Add(lblName);
-        editorLayout.Controls.Add(_txtDisplayName);
-        editorLayout.Controls.Add(lblSavePath);
-        editorLayout.Controls.Add(saveInputRow);
-        editorLayout.Controls.Add(saveMetaAndHelpersRow);
-        editorLayout.Controls.Add(lblDriveUrl);
-        editorLayout.Controls.Add(driveInputRow);
+        editorLayout.Controls.Add(lblEditorHeader, 0, 0);
+        editorLayout.Controls.Add(coverRow, 0, 1);
+        editorLayout.Controls.Add(lblName, 0, 2);
+        editorLayout.Controls.Add(_txtDisplayName, 0, 3);
+        editorLayout.Controls.Add(lblSavePath, 0, 4);
+        editorLayout.Controls.Add(saveInputRow, 0, 5);
+        editorLayout.Controls.Add(saveMetaAndHelpersRow, 0, 6);
+        editorLayout.Controls.Add(_lblSaveStats, 0, 7);
+        editorLayout.Controls.Add(_progressBackup, 0, 8);
+        editorLayout.Controls.Add(lblDriveUrl, 0, 9);
+        editorLayout.Controls.Add(driveInputRow, 0, 10);
         _editorCard.Controls.Add(editorLayout);
 
         // Right Bottom Card: Cloud Backup, Rolling Auto-Backup Timer, & Safe Restore
@@ -417,8 +590,8 @@ public sealed class MainForm : Form
         var lblActionsHeader = new Label
         {
             Text = "Backup, Auto-Backup Timer, & Safe Restore",
-            Font = new Font("Segoe UI Semibold", 9.75F, FontStyle.Bold),
-            ForeColor = Color.FromArgb(22, 32, 46),
+            Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold),
+            ForeColor = DarkPalette.TextPrimary,
             AutoSize = true,
             Margin = new Padding(0, 0, 0, 2)
         };
@@ -427,6 +600,8 @@ public sealed class MainForm : Form
         _rbHybridMode.Margin = new Padding(3, 1, 3, 1);
         _rbHybridMode.Text = "Zero-Setup Hybrid Mode (Open Drive in Browser + Highlight .zip in Explorer)";
         _rbHybridMode.Checked = true;
+        _rbHybridMode.ForeColor = DarkPalette.TextPrimary;
+        _rbHybridMode.BackColor = DarkPalette.Elevated;
 
         var directApiRow = new FlowLayoutPanel
         {
@@ -440,6 +615,8 @@ public sealed class MainForm : Form
         _rbDirectApiMode.AutoSize = true;
         _rbDirectApiMode.Text = "Direct Google Drive API Upload (OAuth credentials.json)";
         _rbDirectApiMode.Margin = new Padding(3, 3, 8, 2);
+        _rbDirectApiMode.ForeColor = DarkPalette.TextPrimary;
+        _rbDirectApiMode.BackColor = DarkPalette.Elevated;
         ConfigureSecondaryButton(_btnRefreshCredentials, "Re-check credentials.json");
         directApiRow.Controls.AddRange([_rbDirectApiMode, _btnRefreshCredentials]);
 
@@ -455,10 +632,14 @@ public sealed class MainForm : Form
         _chkAutoBackup.AutoSize = true;
         _chkAutoBackup.Text = "Auto-Backup while window stays open every";
         _chkAutoBackup.Margin = new Padding(3, 4, 4, 2);
+        _chkAutoBackup.ForeColor = DarkPalette.TextPrimary;
+        _chkAutoBackup.BackColor = DarkPalette.Elevated;
 
         _cmbAutoBackupMinutes.DropDownStyle = ComboBoxStyle.DropDownList;
         _cmbAutoBackupMinutes.Width = 78;
         _cmbAutoBackupMinutes.Margin = new Padding(0, 1, 6, 2);
+        _cmbAutoBackupMinutes.BackColor = DarkPalette.InputBackground;
+        _cmbAutoBackupMinutes.ForeColor = DarkPalette.TextPrimary;
         foreach (var mins in AllowedAutoBackupMinutes)
         {
             _cmbAutoBackupMinutes.Items.Add($"{mins} min");
@@ -466,7 +647,7 @@ public sealed class MainForm : Form
         _cmbAutoBackupMinutes.SelectedIndex = 1; // 10 min default
 
         _lblAutoBackupHint.AutoSize = true;
-        _lblAutoBackupHint.ForeColor = Color.FromArgb(95, 109, 126);
+        _lblAutoBackupHint.ForeColor = DarkPalette.TextMuted;
         _lblAutoBackupHint.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
         _lblAutoBackupHint.Margin = new Padding(2, 5, 0, 2);
         _lblAutoBackupHint.Text = "(Silently replaces rolling AutoBackup_<Game>.zip)";
@@ -484,9 +665,9 @@ public sealed class MainForm : Form
         _bigButtonsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
         _bigButtonsGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        ConfigurePrimaryHeroButton(_btnBackupNow, "ONE-CLICK BACKUP (.ZIP + DRIVE)", Color.FromArgb(22, 163, 74));
+        ConfigurePrimaryHeroButton(_btnBackupNow, "ONE-CLICK BACKUP (.ZIP + DRIVE)");
         _btnBackupNow.Margin = new Padding(0, 0, 5, 0);
-        ConfigurePrimaryHeroButton(_btnRestoreNow, "ONE-CLICK RESTORE (PICK OR DROP .ZIP)", Color.FromArgb(37, 99, 235));
+        ConfigurePrimaryHeroButton(_btnRestoreNow, "ONE-CLICK RESTORE (PICK OR DROP .ZIP)");
         _btnRestoreNow.AllowDrop = true;
         _btnRestoreNow.Margin = new Padding(5, 0, 0, 0);
         _toolTip.SetToolTip(_btnRestoreNow, "Click to pick a .zip archive via the kiosk-safe picker, or drag-and-drop a .zip file directly onto this button.");
@@ -508,7 +689,7 @@ public sealed class MainForm : Form
         centerGrid.Controls.Add(leftCard, 0, 0);
         centerGrid.Controls.Add(_rightWorkspaceScrollPanel, 1, 0);
 
-        // 3. Bottom Activity Log Card (proportional 21% height with compact floor)
+        // 3. Bottom Activity Log Card (terminal style, color-coded)
         var logCard = CreateCardPanel();
         logCard.Padding = new Padding(8, 6, 8, 6);
         logCard.MinimumSize = new Size(0, 68);
@@ -517,11 +698,12 @@ public sealed class MainForm : Form
         _txtActivityLog.Dock = DockStyle.Fill;
         _txtActivityLog.Multiline = true;
         _txtActivityLog.ReadOnly = true;
-        _txtActivityLog.ScrollBars = ScrollBars.Vertical;
-        _txtActivityLog.BackColor = Color.FromArgb(17, 24, 39);
-        _txtActivityLog.ForeColor = Color.FromArgb(229, 231, 235);
+        _txtActivityLog.ScrollBars = RichTextBoxScrollBars.Vertical;
+        _txtActivityLog.BackColor = DarkPalette.LogBackground;
+        _txtActivityLog.ForeColor = DarkPalette.TextPrimary;
         _txtActivityLog.BorderStyle = BorderStyle.None;
-        _txtActivityLog.Font = new Font("Consolas", 8.75F, FontStyle.Regular);
+        _txtActivityLog.Font = new Font("Cascadia Mono", 9F, FontStyle.Regular);
+        _txtActivityLog.WordWrap = false;
         logCard.Controls.Add(_txtActivityLog);
 
         rootLayout.Controls.Add(topCard, 0, 0);
@@ -595,6 +777,7 @@ public sealed class MainForm : Form
     {
         _rightWorkspaceScrollPanel.ClientSizeChanged += (_, _) => SyncRightWorkspaceScrollLayout();
         _rightWorkspaceScrollPanel.Layout += (_, _) => SyncRightWorkspaceScrollLayout();
+        _profileCardsHost.Resize += (_, _) => LayoutProfileCards();
 
         DragEnter += (_, e) => HandleSurfaceDragEnter(e, DropTargetSurface.MainWindow);
         DragDrop += async (_, e) => await HandleSurfaceDragDropAsync(e, DropTargetSurface.MainWindow);
@@ -605,34 +788,43 @@ public sealed class MainForm : Form
         _btnRestoreNow.DragEnter += (_, e) => HandleSurfaceDragEnter(e, DropTargetSurface.RestoreButton);
         _btnRestoreNow.DragDrop += async (_, e) => await HandleSurfaceDragDropAsync(e, DropTargetSurface.RestoreButton);
 
-        _lstProfiles.SelectedIndexChanged += (_, _) =>
+        _picCoverPreview.DragEnter += (_, e) => HandleSurfaceDragEnter(e, DropTargetSurface.GameCard);
+        _picCoverPreview.DragDrop += async (_, e) => await HandleSurfaceDragDropAsync(e, DropTargetSurface.GameCard);
+
+        _txtSaveFolderPath.TextChanged += (_, _) =>
+        {
+            UpdateResolvedPathPreview();
+            RefreshSaveStats();
+        };
+
+        _btnNewProfile.Click += (_, _) => CreateNewProfile();
+        _btnDuplicateProfile.Click += (_, _) => DuplicateSelectedProfile();
+        _btnDeleteProfile.Click += (_, _) => DeleteSelectedProfile();
+        _btnSaveProfile.Click += async (_, _) => await SaveAndSyncAsync();
+        _btnSyncConfigNow.Click += async (_, _) => await SyncConfigToDriveAsync("manual Sync Config Now");
+
+        _btnBrowseSaveFolder.Click += (_, _) => BrowseForSaveFolder();
+        _btnUsePortableVar.Click += (_, _) => ConvertSavePathToPortableVar();
+        _btnOpenSaveFolder.Click += (_, _) => OpenCurrentSaveFolder();
+        _btnOpenDriveUrl.Click += (_, _) => OpenCurrentDriveUrl();
+        _btnOpenAppConfigDrive.Click += (_, _) => OpenAppConfigDriveUrl();
+        _btnSetCover.Click += (_, _) => BrowseForCoverImage();
+        _btnClearCover.Click += (_, _) => ClearCoverImage();
+
+        _txtAppConfigDriveUrl.TextChanged += (_, _) =>
         {
             if (_suppressUiEvents)
             {
                 return;
             }
 
-            if (_lstProfiles.SelectedItem is ProfileListItem item)
-            {
-                _store.SelectedProfileId = item.Profile.Id;
-                PopulateEditorFromProfile(item.Profile);
-                PersistStoreQuietly();
-            }
+            _store.AppConfigDriveFolderUrl = _txtAppConfigDriveUrl.Text.Trim();
+            PersistStoreQuietly();
         };
 
-        _txtSaveFolderPath.TextChanged += (_, _) => UpdateResolvedPathPreview();
+        _cmbAccentTheme.SelectedIndexChanged += (_, _) => OnAccentThemeChanged();
 
-        _btnNewProfile.Click += (_, _) => CreateNewProfile();
-        _btnDuplicateProfile.Click += (_, _) => DuplicateSelectedProfile();
-        _btnDeleteProfile.Click += (_, _) => DeleteSelectedProfile();
-        _btnSaveProfile.Click += (_, _) => SaveCurrentProfileEdits(logConfirmation: true);
-
-        _btnBrowseSaveFolder.Click += (_, _) => BrowseForSaveFolder();
-        _btnUsePortableVar.Click += (_, _) => ConvertSavePathToPortableVar();
-        _btnOpenSaveFolder.Click += (_, _) => OpenCurrentSaveFolder();
-        _btnOpenDriveUrl.Click += (_, _) => OpenCurrentDriveUrl();
-
-        _btnExportConfig.Click += (_, _) => ExportConfigAndHighlight();
+        _btnExportConfig.Click += async (_, _) => await ExportConfigAndHighlightAsync();
         _btnImportConfig.Click += (_, _) => ImportConfigFromDialog();
         _btnCopySyncCode.Click += (_, _) => CopySyncCodeToClipboard();
         _btnPasteSyncCode.Click += (_, _) => PasteSyncCodeDialog();
@@ -647,6 +839,15 @@ public sealed class MainForm : Form
 
         _btnBackupNow.Click += async (_, _) => await RunOneClickBackupAsync();
         _btnRestoreNow.Click += async (_, _) => await RunOneClickRestoreAsync();
+
+        _progressTimer.Interval = 120;
+        _progressTimer.Tick += (_, _) =>
+        {
+            if (_progressBackup.Value < 85)
+            {
+                _progressBackup.Value = Math.Min(85, _progressBackup.Value + 3);
+            }
+        };
     }
 
     private void LoadInitialConfiguration()
@@ -676,6 +877,8 @@ public sealed class MainForm : Form
 
         RefreshCredentialsAvailability(logResult: false);
         BindStoreToControls();
+        ApplyAccentTheme(_store.AccentThemeId, persist: false);
+        UpdateSyncStatusIndicator();
     }
 
     private void RefreshCredentialsAvailability(bool logResult)
@@ -700,7 +903,7 @@ public sealed class MainForm : Form
                 });
 
             _lblCredentialsBadge.Text = "Direct Drive API: credentials.json detected";
-            _lblCredentialsBadge.ForeColor = Color.FromArgb(21, 128, 61);
+            _lblCredentialsBadge.ForeColor = DarkPalette.Success;
             _rbDirectApiMode.Enabled = true;
 
             if (logResult)
@@ -712,7 +915,7 @@ public sealed class MainForm : Form
         {
             _driveClient = null;
             _lblCredentialsBadge.Text = "Zero-Setup Hybrid Mode (no credentials.json)";
-            _lblCredentialsBadge.ForeColor = Color.FromArgb(100, 116, 139);
+            _lblCredentialsBadge.ForeColor = DarkPalette.TextMuted;
             _rbDirectApiMode.Enabled = false;
             if (_rbDirectApiMode.Checked)
             {
@@ -734,6 +937,7 @@ public sealed class MainForm : Form
         }
 
         UpdateAutoBackupControlStates();
+        UpdateSyncStatusIndicator();
     }
 
     private void BindStoreToControls()
@@ -741,29 +945,31 @@ public sealed class MainForm : Form
         _suppressUiEvents = true;
         try
         {
-            _lstProfiles.Items.Clear();
-            ProfileListItem? selectedItem = null;
-            foreach (var p in _store.Profiles)
+            _selectedProfileId = _store.SelectedProfileId ?? string.Empty;
+            if (_store.Profiles.All(p => !string.Equals(p.Id, _selectedProfileId, StringComparison.Ordinal)))
             {
-                var item = new ProfileListItem(p);
-                _lstProfiles.Items.Add(item);
-                if (string.Equals(p.Id, _store.SelectedProfileId, StringComparison.Ordinal))
-                {
-                    selectedItem = item;
-                }
+                _selectedProfileId = _store.Profiles.Count > 0 ? _store.Profiles[0].Id : string.Empty;
+                _store.SelectedProfileId = _selectedProfileId;
             }
 
-            selectedItem ??= _lstProfiles.Items.Count > 0 ? (ProfileListItem)_lstProfiles.Items[0] : null;
-            if (selectedItem is not null)
+            RefreshProfileCards();
+
+            var selected = GetSelectedProfile();
+            if (selected is not null)
             {
-                _lstProfiles.SelectedItem = selectedItem;
-                _store.SelectedProfileId = selectedItem.Profile.Id;
-                PopulateEditorFromProfile(selectedItem.Profile);
+                PopulateEditorFromProfile(selected);
             }
             else
             {
                 ClearEditor();
             }
+
+            _txtAppConfigDriveUrl.Text = _store.AppConfigDriveFolderUrl;
+
+            var themeIndex = Array.FindIndex(
+                AccentThemeService.AllThemes.ToArray(),
+                t => string.Equals(t.Id, _store.AccentThemeId, StringComparison.OrdinalIgnoreCase));
+            _cmbAccentTheme.SelectedIndex = themeIndex >= 0 ? themeIndex : 0;
 
             var hasCreds = _driveClient is not null;
             if (hasCreds && _store.PreferDirectDriveUpload)
@@ -796,6 +1002,8 @@ public sealed class MainForm : Form
         {
             _suppressUiEvents = false;
         }
+
+        RefreshSaveStats();
     }
 
     private void PopulateEditorFromProfile(GameProfile profile)
@@ -804,6 +1012,8 @@ public sealed class MainForm : Form
         _txtSaveFolderPath.Text = profile.SourceSaveFolderPath;
         _txtDriveUrl.Text = profile.GoogleDriveFolderUrl;
         UpdateResolvedPathPreview();
+        RefreshCoverPreview();
+        RefreshSaveStats();
     }
 
     private void ClearEditor()
@@ -812,6 +1022,9 @@ public sealed class MainForm : Form
         _txtSaveFolderPath.Text = string.Empty;
         _txtDriveUrl.Text = string.Empty;
         _lblResolvedSavePath.Text = string.Empty;
+        _lblSaveStats.Text = "No game selected";
+        _picCoverPreview.Image?.Dispose();
+        _picCoverPreview.Image = null;
     }
 
     private void UpdateResolvedPathPreview()
@@ -832,8 +1045,64 @@ public sealed class MainForm : Form
         _toolTip.SetToolTip(_lblResolvedSavePath, expanded);
     }
 
+    private void RefreshSaveStats()
+    {
+        var profile = GetSelectedProfile();
+        if (profile is null)
+        {
+            _lblSaveStats.Text = "No game selected";
+            return;
+        }
+
+        try
+        {
+            var expanded = PathPortabilityHelper.ExpandPath(_txtSaveFolderPath.Text);
+            var stats = SaveFolderStatsService.ComputeStats(expanded);
+            var lastBackup = ResolveLastBackupUtc(profile);
+            _lblSaveStats.Text = SaveFolderStatsService.FormatStatsLine(stats, lastBackup);
+        }
+        catch
+        {
+            _lblSaveStats.Text = "Save folder stats unavailable";
+        }
+    }
+
+    private DateTimeOffset? ResolveLastBackupUtc(GameProfile profile)
+    {
+        if (profile.LastBackupUtc is not null)
+        {
+            return profile.LastBackupUtc;
+        }
+
+        try
+        {
+            var latest = SaveFolderStatsService.FindLatestBackup(
+                profile.DisplayName, _preferredBackupsDir, _fallbackBackupsDir);
+            if (latest is not null)
+            {
+                return new DateTimeOffset(latest.LastWriteLocal, TimeZoneInfo.Local.GetUtcOffset(latest.LastWriteLocal));
+            }
+        }
+        catch
+        {
+            // Fall through to null (never backed up)
+        }
+
+        return null;
+    }
+
     private GameProfile? GetSelectedProfile()
-        => (_lstProfiles.SelectedItem as ProfileListItem)?.Profile;
+        => _store.Profiles.FirstOrDefault(p => string.Equals(p.Id, _selectedProfileId, StringComparison.Ordinal));
+
+    private async Task SaveAndSyncAsync()
+    {
+        if (!SaveCurrentProfileEdits(logConfirmation: true))
+        {
+            return;
+        }
+
+        await SyncConfigToDriveAsync("Save Profile Changes");
+    }
 
     private bool SaveCurrentProfileEdits(bool logConfirmation)
     {
@@ -853,9 +1122,11 @@ public sealed class MainForm : Form
         profile.DisplayName = name;
         profile.SourceSaveFolderPath = _txtSaveFolderPath.Text.Trim();
         profile.GoogleDriveFolderUrl = _txtDriveUrl.Text.Trim();
+        _store.AppConfigDriveFolderUrl = _txtAppConfigDriveUrl.Text.Trim();
 
-        RefreshProfileListLabels();
+        RefreshProfileCards();
         PersistStoreQuietly();
+        RefreshSaveStats();
 
         if (logConfirmation)
         {
@@ -865,29 +1136,59 @@ public sealed class MainForm : Form
         return true;
     }
 
-    private void RefreshProfileListLabels()
+    private void RefreshProfileCards()
     {
-        _suppressUiEvents = true;
-        try
-        {
-            var currentIdx = _lstProfiles.SelectedIndex;
-            for (var i = 0; i < _lstProfiles.Items.Count; i++)
-            {
-                if (_lstProfiles.Items[i] is ProfileListItem item)
-                {
-                    _lstProfiles.Items[i] = new ProfileListItem(item.Profile);
-                }
-            }
+        _profileCardsHost.SuspendLayout();
+        _profileCardsHost.Controls.Clear();
 
-            if (currentIdx >= 0 && currentIdx < _lstProfiles.Items.Count)
-            {
-                _lstProfiles.SelectedIndex = currentIdx;
-            }
-        }
-        finally
+        foreach (var profile in _store.Profiles)
         {
-            _suppressUiEvents = false;
+            var card = new GameCardControl();
+            card.Margin = new Padding(2, 0, 2, 6);
+            var isSelected = string.Equals(profile.Id, _selectedProfileId, StringComparison.Ordinal);
+            card.Bind(profile, _currentAccent, isSelected, ResolveLastBackupUtc(profile));
+            card.CardClicked += (_, _) => SelectProfile(profile.Id);
+            card.DragEnter += (_, e) => HandleSurfaceDragEnter(e, DropTargetSurface.GameCard);
+            card.DragDrop += async (_, e) => await HandleSurfaceDragDropAsync(e, DropTargetSurface.GameCard);
+            _profileCardsHost.Controls.Add(card);
         }
+
+        _profileCardsHost.ResumeLayout(performLayout: true);
+        LayoutProfileCards();
+    }
+
+    private void LayoutProfileCards()
+    {
+        var width = Math.Max(180, _profileCardsHost.ClientSize.Width - 10);
+        foreach (GameCardControl card in _profileCardsHost.Controls.OfType<GameCardControl>())
+        {
+            card.Width = width;
+        }
+    }
+
+    private void SelectProfile(string profileId)
+    {
+        if (_suppressUiEvents || string.IsNullOrWhiteSpace(profileId))
+        {
+            return;
+        }
+
+        SaveCurrentProfileEditsQuietlyIfValid();
+        _selectedProfileId = profileId;
+        _store.SelectedProfileId = profileId;
+
+        foreach (GameCardControl card in _profileCardsHost.Controls.OfType<GameCardControl>())
+        {
+            card.SetSelected(string.Equals(card.Profile.Id, profileId, StringComparison.Ordinal));
+        }
+
+        var profile = GetSelectedProfile();
+        if (profile is not null)
+        {
+            PopulateEditorFromProfile(profile);
+        }
+
+        PersistStoreQuietly();
     }
 
     private void CreateNewProfile()
@@ -900,6 +1201,7 @@ public sealed class MainForm : Form
             GoogleDriveFolderUrl = "https://drive.google.com/drive/my-drive"
         };
         _store.Profiles.Add(created);
+        _selectedProfileId = created.Id;
         _store.SelectedProfileId = created.Id;
         PersistStoreQuietly();
         BindStoreToControls();
@@ -921,6 +1223,7 @@ public sealed class MainForm : Form
         copy.Id = Guid.NewGuid().ToString("N");
         copy.DisplayName = $"{selected.DisplayName} (Copy)";
         _store.Profiles.Add(copy);
+        _selectedProfileId = copy.Id;
         _store.SelectedProfileId = copy.Id;
         PersistStoreQuietly();
         BindStoreToControls();
@@ -954,7 +1257,8 @@ public sealed class MainForm : Form
         }
 
         _store.Profiles.RemoveAll(p => string.Equals(p.Id, selected.Id, StringComparison.Ordinal));
-        _store.SelectedProfileId = _store.Profiles[0].Id;
+        _selectedProfileId = _store.Profiles[0].Id;
+        _store.SelectedProfileId = _selectedProfileId;
         PersistStoreQuietly();
         BindStoreToControls();
         AppendLog($"Removed profile '{selected.DisplayName}'.");
@@ -971,6 +1275,7 @@ public sealed class MainForm : Form
         profile.DisplayName = _txtDisplayName.Text.Trim();
         profile.SourceSaveFolderPath = _txtSaveFolderPath.Text.Trim();
         profile.GoogleDriveFolderUrl = _txtDriveUrl.Text.Trim();
+        _store.AppConfigDriveFolderUrl = _txtAppConfigDriveUrl.Text.Trim();
     }
 
     private void HandleSurfaceDragEnter(DragEventArgs e, DropTargetSurface surface)
@@ -1015,6 +1320,10 @@ public sealed class MainForm : Form
             case DragDropActionKind.ImportProfilesConfig:
                 ImportConfigFromFilePath(classification.TargetFullPath);
                 break;
+
+            case DragDropActionKind.SetCoverImage:
+                SetCoverForSelectedProfile(classification.TargetFullPath);
+                break;
         }
     }
 
@@ -1034,6 +1343,80 @@ public sealed class MainForm : Form
             PersistStoreQuietly();
             AppendLog($"Selected save folder via kiosk-safe browser: '{_txtSaveFolderPath.Text}'.");
         }
+    }
+
+    private void BrowseForCoverImage()
+    {
+        var profile = GetSelectedProfile();
+        if (profile is null)
+        {
+            return;
+        }
+
+        var initial = string.IsNullOrWhiteSpace(profile.CoverImagePath)
+            ? _envPaths.Downloads
+            : profile.CoverImagePath;
+
+        using var dialog = new CustomPathPickerDialog(
+            CustomPickerMode.SelectImageFile,
+            $"Select Cover Image for {profile.DisplayName} (Kiosk-Safe Browser)",
+            initial,
+            _envPaths,
+            _preferredBackupsDir);
+
+        if (dialog.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dialog.SelectedPath))
+        {
+            SetCoverForSelectedProfile(dialog.SelectedPath);
+        }
+    }
+
+    private void SetCoverForSelectedProfile(string imagePath)
+    {
+        var profile = GetSelectedProfile();
+        if (profile is null || string.IsNullOrWhiteSpace(imagePath))
+        {
+            return;
+        }
+
+        profile.CoverImagePath = PathPortabilityHelper.ConvertToPortableUserProfilePath(imagePath, _envPaths.UserProfile);
+        PersistStoreQuietly();
+        RefreshCoverPreview();
+        RefreshProfileCards();
+        AppendLog($"Set cover art for '{profile.DisplayName}' to '{profile.CoverImagePath}'.");
+    }
+
+    private void ClearCoverImage()
+    {
+        var profile = GetSelectedProfile();
+        if (profile is null)
+        {
+            return;
+        }
+
+        profile.CoverImagePath = string.Empty;
+        PersistStoreQuietly();
+        RefreshCoverPreview();
+        RefreshProfileCards();
+        AppendLog($"Cleared cover art for '{profile.DisplayName}' (monogram fallback will be shown).");
+    }
+
+    private void RefreshCoverPreview()
+    {
+        var profile = GetSelectedProfile();
+        var old = _picCoverPreview.Image;
+        if (profile is null)
+        {
+            _picCoverPreview.Image = null;
+            old?.Dispose();
+            return;
+        }
+
+        var thumbnail = CoverImageHelper.LoadThumbnail(profile.CoverImagePath, 56, 56);
+        _picCoverPreview.Image = thumbnail ?? CoverImageHelper.CreateMonogramBitmap(profile.DisplayName, _currentAccent, 56);
+        old?.Dispose();
+        _toolTip.SetToolTip(_picCoverPreview, string.IsNullOrWhiteSpace(profile.CoverImagePath)
+            ? "Monogram fallback (no cover art set). Click Set Cover... or drag & drop a .png/.jpg."
+            : $"Cover art: {profile.CoverImagePath}");
     }
 
     private void ConvertSavePathToPortableVar()
@@ -1068,7 +1451,18 @@ public sealed class MainForm : Form
         AppendLog(handoff.UserStatusMessage);
     }
 
-    private void ExportConfigAndHighlight()
+    private void OpenAppConfigDriveUrl()
+    {
+        var handoff = WindowsShellLauncher.TryOpenUrlInDefaultBrowser(_txtAppConfigDriveUrl.Text);
+        if (!handoff.Launched && !string.IsNullOrEmpty(handoff.FullTargetPath))
+        {
+            _lblConfigStatus.Text = $"App Config Drive URL: {handoff.FullTargetPath}";
+        }
+
+        AppendLog(handoff.UserStatusMessage);
+    }
+
+    private async Task ExportConfigAndHighlightAsync()
     {
         try
         {
@@ -1076,21 +1470,148 @@ public sealed class MainForm : Form
             var savedPath = ProfileStoreService.Save(_store, _baseDir, _envPaths.Desktop);
             _activeConfigPath = savedPath;
             _lblConfigStatus.Text = $"Config: Exported ({savedPath})";
+            AppendLog($"Exported profiles.json to '{savedPath}'.");
+
+            // Auto-sync to Drive in place while Direct API is active (PATCH existing / POST new)
+            await SyncConfigToDriveAsync("Export Config");
 
             var handoff = WindowsShellLauncher.TryHighlightFileInExplorer(savedPath);
             if (handoff.Launched)
             {
-                AppendLog($"Exported profiles.json to '{savedPath}' and highlighted it in Explorer for Google Drive upload.");
+                AppendLog($"Highlighted exported profiles.json in Explorer for Google Drive upload.");
             }
             else
             {
-                AppendLog($"Exported profiles.json to '{savedPath}'. {handoff.UserStatusMessage}");
+                AppendLog(handoff.UserStatusMessage);
             }
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, $"Could not export profiles.json:\n{ex.Message}", "Export Config Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private async Task SyncConfigToDriveAsync(string reason)
+    {
+        if (_driveClient is null || !_rbDirectApiMode.Checked)
+        {
+            _lblSyncStatus.Text = "Drive sync: off (Hybrid mode)";
+            _lblSyncStatus.ForeColor = DarkPalette.TextMuted;
+            AppendLog($"Config Drive sync skipped ({reason}): Direct Google Drive API is not active. Local profiles.json was still saved.");
+            return;
+        }
+
+        _lblSyncStatus.Text = "Config syncing to Drive...";
+        _lblSyncStatus.ForeColor = DarkPalette.Info;
+        AppendLog($"Syncing profiles.json to Google Drive ({reason})...");
+
+        try
+        {
+            SaveCurrentProfileEditsQuietlyIfValid();
+            var result = await ConfigDriveSyncService.SyncAsync(
+                _store, _activeConfigPath, _baseDir, _envPaths.Desktop, _driveClient);
+
+            AppendLog(result.Message);
+            if (result.Success)
+            {
+                _activeConfigPath = ProfileStoreService.Save(_store, _baseDir, _envPaths.Desktop);
+                _lblSyncStatus.Text = $"Config synced to Drive • {DateTime.Now:HH:mm}";
+                _lblSyncStatus.ForeColor = DarkPalette.Success;
+            }
+            else if (result.Outcome == ConfigSyncOutcome.SkippedInvalidFolderUrl)
+            {
+                _lblSyncStatus.Text = "Drive sync: invalid config folder URL";
+                _lblSyncStatus.ForeColor = DarkPalette.Warning;
+            }
+            else
+            {
+                _lblSyncStatus.Text = "Drive sync failed (see log)";
+                _lblSyncStatus.ForeColor = DarkPalette.Danger;
+            }
+        }
+        catch (Exception ex)
+        {
+            _lblSyncStatus.Text = "Drive sync failed (see log)";
+            _lblSyncStatus.ForeColor = DarkPalette.Danger;
+            AppendLog($"Config Drive sync error: {ex.Message}");
+        }
+    }
+
+    private void UpdateSyncStatusIndicator()
+    {
+        if (_driveClient is null || !_rbDirectApiMode.Checked)
+        {
+            _lblSyncStatus.Text = "Drive sync: off (Hybrid mode)";
+            _lblSyncStatus.ForeColor = DarkPalette.TextMuted;
+            return;
+        }
+
+        if (_store.LastConfigSyncUtc is not null)
+        {
+            _lblSyncStatus.Text = $"Config synced to Drive • {_store.LastConfigSyncUtc.Value.ToLocalTime():HH:mm}";
+            _lblSyncStatus.ForeColor = DarkPalette.Success;
+        }
+        else
+        {
+            _lblSyncStatus.Text = "Drive sync: ready (not synced yet)";
+            _lblSyncStatus.ForeColor = DarkPalette.Info;
+        }
+    }
+
+    private void OnAccentThemeChanged()
+    {
+        if (_suppressUiEvents)
+        {
+            return;
+        }
+
+        var index = _cmbAccentTheme.SelectedIndex;
+        if (index < 0 || index >= AccentThemeService.AllThemes.Count)
+        {
+            return;
+        }
+
+        var theme = AccentThemeService.AllThemes[index];
+        ApplyAccentTheme(theme.Id, persist: true);
+        AppendLog($"Accent theme set to '{theme.DisplayName}' (saved in profiles.json).");
+        _ = SyncConfigToDriveAsync("Accent Theme change");
+    }
+
+    private void ApplyAccentTheme(string? themeId, bool persist)
+    {
+        _currentTheme = AccentThemeService.Resolve(themeId);
+        _currentAccent = DarkPalette.ParseHex(_currentTheme.PrimaryHex);
+
+        _btnBackupNow.ApplyAccent(_currentAccent);
+        _btnRestoreNow.ApplyAccent(_currentAccent);
+        _btnSaveProfile.ApplyAccent(_currentAccent);
+        _btnSyncConfigNow.ApplyAccent(_currentAccent);
+        _progressBackup.AccentColor = _currentAccent;
+
+        _suppressUiEvents = true;
+        try
+        {
+            var index = Array.FindIndex(
+                AccentThemeService.AllThemes.ToArray(),
+                t => string.Equals(t.Id, _currentTheme.Id, StringComparison.OrdinalIgnoreCase));
+            if (index >= 0)
+            {
+                _cmbAccentTheme.SelectedIndex = index;
+            }
+        }
+        finally
+        {
+            _suppressUiEvents = false;
+        }
+
+        if (persist)
+        {
+            _store.AccentThemeId = _currentTheme.Id;
+            PersistStoreQuietly();
+        }
+
+        RefreshProfileCards();
+        RefreshCoverPreview();
     }
 
     private void ImportConfigFromDialog()
@@ -1119,6 +1640,8 @@ public sealed class MainForm : Form
             _activeConfigPath = ProfileStoreService.Save(_store, _baseDir, _envPaths.Desktop);
             _lblConfigStatus.Text = $"Config: Imported ({_activeConfigPath})";
             BindStoreToControls();
+            ApplyAccentTheme(_store.AccentThemeId, persist: false);
+            UpdateSyncStatusIndicator();
             AppendLog($"Imported {_store.Profiles.Count} game profile(s) from '{filePath}'.");
         }
         catch (Exception ex)
@@ -1166,6 +1689,8 @@ public sealed class MainForm : Form
             _activeConfigPath = ProfileStoreService.Save(_store, _baseDir, _envPaths.Desktop);
             _lblConfigStatus.Text = $"Config: Restored from Sync Code ({_activeConfigPath})";
             BindStoreToControls();
+            ApplyAccentTheme(_store.AccentThemeId, persist: false);
+            UpdateSyncStatusIndicator();
             AppendLog($"Restored {_store.Profiles.Count} game profile(s) from Base64 Sync Code.");
         }
         catch (Exception ex)
@@ -1187,7 +1712,9 @@ public sealed class MainForm : Form
             FormBorderStyle = FormBorderStyle.SizableToolWindow,
             MaximizeBox = false,
             MinimizeBox = false,
-            Font = Font
+            Font = Font,
+            BackColor = DarkPalette.Base,
+            ForeColor = DarkPalette.TextPrimary
         };
 
         var layout = new TableLayoutPanel
@@ -1206,7 +1733,8 @@ public sealed class MainForm : Form
         {
             AutoSize = true,
             Text = "Paste your GameSaveManager Sync Code below (pre-filled from Clipboard if available):",
-            Margin = new Padding(0, 0, 0, 6)
+            Margin = new Padding(0, 0, 0, 6),
+            ForeColor = DarkPalette.TextPrimary
         };
 
         var txt = new TextBox
@@ -1214,7 +1742,10 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             Multiline = true,
             ScrollBars = ScrollBars.Vertical,
-            Text = prefilledClipboardText
+            Text = prefilledClipboardText,
+            BackColor = DarkPalette.InputBackground,
+            ForeColor = DarkPalette.TextPrimary,
+            BorderStyle = BorderStyle.FixedSingle
         };
 
         var btnRow = new FlowLayoutPanel
@@ -1233,8 +1764,12 @@ public sealed class MainForm : Form
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(88, 29),
-            Padding = new Padding(10, 2, 10, 2)
+            Padding = new Padding(10, 2, 10, 2),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = DarkPalette.ElevatedHover,
+            ForeColor = DarkPalette.TextPrimary
         };
+        btnCancel.FlatAppearance.BorderColor = DarkPalette.Border;
         var btnLoad = new Button
         {
             Text = "Restore Profiles",
@@ -1242,8 +1777,12 @@ public sealed class MainForm : Form
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(125, 29),
-            Padding = new Padding(10, 2, 10, 2)
+            Padding = new Padding(10, 2, 10, 2),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = _currentAccent,
+            ForeColor = Color.White
         };
+        btnLoad.FlatAppearance.BorderSize = 0;
         btnRow.Controls.AddRange([btnCancel, btnLoad]);
 
         layout.Controls.Add(lbl, 0, 0);
@@ -1275,6 +1814,7 @@ public sealed class MainForm : Form
         }
 
         UpdateAutoBackupControlStates();
+        UpdateSyncStatusIndicator();
         PersistStoreQuietly();
     }
 
@@ -1404,6 +1944,19 @@ public sealed class MainForm : Form
                 uploader));
 
             AppendLog(result.Message);
+
+            if (result.Outcome == AutoBackupTickOutcome.UploadedRollingBackup)
+            {
+                var stored = _store.Profiles.FirstOrDefault(p => string.Equals(p.Id, profile.Id, StringComparison.Ordinal));
+                if (stored is not null)
+                {
+                    stored.LastBackupUtc = DateTimeOffset.UtcNow;
+                    stored.LastBackupFileName = result.LocalZipPath is null ? string.Empty : Path.GetFileName(result.LocalZipPath);
+                    PersistStoreQuietly();
+                    RefreshProfileCards();
+                    RefreshSaveStats();
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -1456,6 +2009,8 @@ public sealed class MainForm : Form
 
         await _coordinator.OperationLock.WaitAsync();
         SetBusyState(true);
+        SetProgressVisible(true, 5);
+        _progressTimer.Start();
         try
         {
             AppendLog($"Creating backup .zip for '{profile.DisplayName}'...");
@@ -1467,10 +2022,23 @@ public sealed class MainForm : Form
                 DateTime.Now,
                 allowEmpty));
 
+            _progressTimer.Stop();
+            SetProgressVisible(true, 60);
             _coordinator.RecordCompletedBackupFingerprint(profileSnapshot.Id, backup.FolderFingerprintHex);
 
             var sizeKb = Math.Max(1, backup.ZipSizeBytes / 1024);
             AppendLog($"Created '{backup.ZipFilePath}' ({backup.FileCount} file(s), {sizeKb:N0} KB).");
+
+            // Record last-backup metadata for cards + stats bar
+            var stored = _store.Profiles.FirstOrDefault(p => string.Equals(p.Id, profileSnapshot.Id, StringComparison.Ordinal));
+            if (stored is not null)
+            {
+                stored.LastBackupUtc = DateTimeOffset.UtcNow;
+                stored.LastBackupFileName = Path.GetFileName(backup.ZipFilePath);
+                PersistStoreQuietly();
+                RefreshProfileCards();
+                RefreshSaveStats();
+            }
 
             if (_rbDirectApiMode.Checked && _driveClient is not null)
             {
@@ -1481,10 +2049,13 @@ public sealed class MainForm : Form
                     var progress = new Progress<long>(sent =>
                     {
                         var pct = backup.ZipSizeBytes > 0 ? (int)(sent * 100 / backup.ZipSizeBytes) : 100;
+                        var scaled = 60 + (int)(Math.Clamp(pct, 0, 100) * 0.4);
+                        _progressBackup.Value = scaled;
                         _btnBackupNow.Text = $"UPLOADING TO DRIVE... {Math.Clamp(pct, 0, 100)}%";
                     });
 
                     var uploaded = await _driveClient.UploadNewFileAsync(backup.ZipFilePath, folderId, progress);
+                    SetProgressVisible(true, 100);
                     AppendLog($"Uploaded '{uploaded.FileName}' to Google Drive (File ID: {uploaded.FileId}).");
                     MessageBox.Show(
                         this,
@@ -1510,6 +2081,8 @@ public sealed class MainForm : Form
                     }
                 }
             }
+
+            SetProgressVisible(true, 100);
 
             // Zero-Setup Hybrid Mode handoff: open Drive URL + highlight zip in Explorer (with safe fallback if Explorer is restricted)
             if (GoogleDriveUrlParser.IsSafeBrowserHttpUrl(profileSnapshot.GoogleDriveFolderUrl))
@@ -1537,6 +2110,7 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _progressTimer.Stop();
             _btnBackupNow.Text = "ONE-CLICK BACKUP (.ZIP + DRIVE)";
             SetBusyState(false);
             _coordinator.OperationLock.Release();
@@ -1623,6 +2197,7 @@ public sealed class MainForm : Form
 
         await _coordinator.OperationLock.WaitAsync();
         SetBusyState(true);
+        SetProgressVisible(true, 10);
         try
         {
             var profileSnapshot = profile.Clone();
@@ -1636,6 +2211,8 @@ public sealed class MainForm : Form
                 _envPaths,
                 DateTime.Now));
 
+            SetProgressVisible(true, 100);
+
             var postFp = SaveFolderChangeDetector.ComputeFingerprint(restoreResult.TargetSaveFolderPath);
             if (!string.IsNullOrEmpty(postFp.FingerprintHex))
             {
@@ -1643,6 +2220,7 @@ public sealed class MainForm : Form
             }
 
             UpdateResolvedPathPreview();
+            RefreshSaveStats();
 
             var snapshotNote = restoreResult.PreRestoreSnapshotZipPath is null
                 ? "Target folder was new/empty (no rollback snapshot needed)."
@@ -1668,6 +2246,12 @@ public sealed class MainForm : Form
         }
     }
 
+    private void SetProgressVisible(bool visible, int value)
+    {
+        _progressBackup.Visible = visible;
+        _progressBackup.Value = value;
+    }
+
     private void PersistStoreQuietly()
     {
         try
@@ -1689,6 +2273,8 @@ public sealed class MainForm : Form
         _btnExportConfig.Enabled = !busy;
         _btnImportConfig.Enabled = !busy;
         _btnPasteSyncCode.Enabled = !busy;
+        _btnSyncConfigNow.Enabled = !busy;
+        _btnSetCover.Enabled = !busy;
         UpdateAutoBackupControlStates();
     }
 
@@ -1701,25 +2287,70 @@ public sealed class MainForm : Form
         }
 
         var line = $"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}";
+        _txtActivityLog.SelectionStart = _txtActivityLog.TextLength;
+        _txtActivityLog.SelectionLength = 0;
+        _txtActivityLog.SelectionColor = InferLogColor(message);
         _txtActivityLog.AppendText(line);
+        _txtActivityLog.SelectionColor = DarkPalette.TextPrimary;
+        _txtActivityLog.ScrollToCaret();
     }
 
-    private static Panel CreateCardPanel() => new()
+    private static Color InferLogColor(string message)
     {
-        BackColor = Color.White,
-        BorderStyle = BorderStyle.FixedSingle,
-        Padding = new Padding(10, 7, 10, 7),
-        AutoSize = true,
-        Dock = DockStyle.Fill
-    };
+        var lower = message.ToLowerInvariant();
+        if (lower.Contains("failed") || lower.Contains("error") || lower.Contains("not found") || lower.Contains("invalid"))
+        {
+            return DarkPalette.Danger;
+        }
+
+        if (lower.Contains("warning") || lower.Contains("skipped") || lower.Contains("not started") || lower.Contains("could not"))
+        {
+            return DarkPalette.Warning;
+        }
+
+        if (lower.Contains("complete") || lower.Contains("created") || lower.Contains("uploaded") ||
+            lower.Contains("restored") || lower.Contains("synced") || lower.Contains("saved") ||
+            lower.Contains("imported") || lower.Contains("detected") || lower.Contains("enabled"))
+        {
+            return DarkPalette.Success;
+        }
+
+        if (lower.Contains("creating") || lower.Contains("uploading") || lower.Contains("restoring") ||
+            lower.Contains("verifying") || lower.Contains("syncing") || lower.Contains("check"))
+        {
+            return DarkPalette.Info;
+        }
+
+        return DarkPalette.TextSecondary;
+    }
+
+    private static Panel CreateCardPanel()
+    {
+        var panel = new RoundedCardPanel
+        {
+            Padding = new Padding(10, 7, 10, 7),
+            AutoSize = true,
+            Dock = DockStyle.Fill
+        };
+        return panel;
+    }
 
     private static Label CreateFieldLabel(string text) => new()
     {
         Text = text,
         AutoSize = true,
-        ForeColor = Color.FromArgb(51, 65, 85),
+        ForeColor = DarkPalette.TextSecondary,
+        Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
         Margin = new Padding(0, 3, 0, 1)
     };
+
+    private static void StyleTextBox(TextBox txt)
+    {
+        txt.BackColor = DarkPalette.InputBackground;
+        txt.ForeColor = DarkPalette.TextPrimary;
+        txt.BorderStyle = BorderStyle.FixedSingle;
+        txt.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+    }
 
     private static void ConfigureSecondaryButton(Button btn, string text)
     {
@@ -1728,43 +2359,38 @@ public sealed class MainForm : Form
         btn.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         btn.MinimumSize = new Size(0, 27);
         btn.Padding = new Padding(8, 2, 8, 2);
-        btn.FlatStyle = FlatStyle.System;
+        btn.FlatStyle = FlatStyle.Flat;
+        btn.BackColor = DarkPalette.ElevatedHover;
+        btn.ForeColor = DarkPalette.TextPrimary;
+        btn.FlatAppearance.BorderColor = DarkPalette.Border;
+        btn.FlatAppearance.BorderSize = 1;
+        btn.FlatAppearance.MouseOverBackColor = DarkPalette.Border;
+        btn.FlatAppearance.MouseDownBackColor = DarkPalette.Base;
+        btn.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
         btn.Margin = new Padding(0, 0, 5, 2);
+        btn.Cursor = Cursors.Hand;
     }
 
-    private static void ConfigureAccentButton(Button btn, string text, Color color)
+    private static void ConfigureAccentButton(RoundedButton btn, string text)
     {
         btn.Text = text;
         btn.AutoSize = true;
         btn.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         btn.MinimumSize = new Size(0, 27);
         btn.Padding = new Padding(10, 2, 10, 2);
-        btn.FlatStyle = FlatStyle.Flat;
-        btn.FlatAppearance.BorderSize = 0;
-        btn.BackColor = color;
-        btn.ForeColor = Color.White;
         btn.Font = new Font("Segoe UI Semibold", 8.75F, FontStyle.Bold);
         btn.Margin = new Padding(0, 0, 5, 2);
+        btn.CornerRadius = 8;
     }
 
-    private static void ConfigurePrimaryHeroButton(Button btn, string text, Color color)
+    private static void ConfigurePrimaryHeroButton(RoundedButton btn, string text)
     {
         btn.Text = text;
         btn.Dock = DockStyle.Fill;
         btn.MinimumSize = new Size(140, 56);
         btn.MaximumSize = new Size(0, 78);
         btn.Padding = new Padding(6, 4, 6, 4);
-        btn.FlatStyle = FlatStyle.Flat;
-        btn.FlatAppearance.BorderSize = 0;
-        btn.BackColor = color;
-        btn.ForeColor = Color.White;
         btn.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
-        btn.Cursor = Cursors.Hand;
-    }
-
-    private sealed record ProfileListItem(GameProfile Profile)
-    {
-        public override string ToString()
-            => string.IsNullOrWhiteSpace(Profile.DisplayName) ? "(Unnamed Game)" : Profile.DisplayName;
+        btn.CornerRadius = 10;
     }
 }

@@ -4,7 +4,8 @@ public enum DropTargetSurface
 {
     MainWindow,
     SaveFolderPathBox,
-    RestoreButton
+    RestoreButton,
+    GameCard
 }
 
 public enum DragDropActionKind
@@ -12,7 +13,8 @@ public enum DragDropActionKind
     None,
     SetSaveFolderPath,
     RestoreBackupZip,
-    ImportProfilesConfig
+    ImportProfilesConfig,
+    SetCoverImage
 }
 
 public sealed record DragDropClassification(
@@ -66,6 +68,13 @@ public static class DragDropPayloadClassifier
                     }
                     break;
 
+                case DropTargetSurface.GameCard:
+                    if (IsExistingCoverImageFile(fullPath))
+                    {
+                        return new DragDropClassification(DragDropActionKind.SetCoverImage, fullPath);
+                    }
+                    break;
+
                 case DropTargetSurface.MainWindow:
                     if (Directory.Exists(fullPath))
                     {
@@ -81,6 +90,11 @@ public static class DragDropPayloadClassifier
                     {
                         return new DragDropClassification(DragDropActionKind.ImportProfilesConfig, fullPath);
                     }
+
+                    if (IsExistingCoverImageFile(fullPath))
+                    {
+                        return new DragDropClassification(DragDropActionKind.SetCoverImage, fullPath);
+                    }
                     break;
             }
         }
@@ -91,6 +105,9 @@ public static class DragDropPayloadClassifier
     private static bool IsExistingZipFile(string fullPath)
         => File.Exists(fullPath) &&
            string.Equals(Path.GetExtension(fullPath), ".zip", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsExistingCoverImageFile(string fullPath)
+        => File.Exists(fullPath) && CustomFileSystemBrowserService.IsCoverImageFileName(fullPath);
 
     private static bool IsExistingProfilesConfigFile(string fullPath)
     {

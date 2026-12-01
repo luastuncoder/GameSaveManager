@@ -1,3 +1,4 @@
+using GameSaveManager.App.Theme;
 using GameSaveManager.Core.Services;
 
 namespace GameSaveManager.App.Forms;
@@ -58,7 +59,8 @@ public sealed class CustomPathPickerDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         MinimumSize = new Size(680, 440);
         Size = new Size(780, 520);
-        BackColor = Color.FromArgb(245, 247, 250);
+        BackColor = DarkPalette.Base;
+        ForeColor = DarkPalette.TextPrimary;
         Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
 
         var rootLayout = new TableLayoutPanel
@@ -95,6 +97,9 @@ public sealed class CustomPathPickerDialog : Form
 
         ConfigureButton(_btnUp, "↑ Up");
         _txtCurrentDir.Dock = DockStyle.Fill;
+        _txtCurrentDir.BackColor = DarkPalette.InputBackground;
+        _txtCurrentDir.ForeColor = DarkPalette.TextPrimary;
+        _txtCurrentDir.BorderStyle = BorderStyle.FixedSingle;
         _txtCurrentDir.Margin = new Padding(4, 2, 4, 2);
         ConfigureButton(_btnGo, "Go");
         ConfigureButton(_btnRefresh, "Refresh");
@@ -133,6 +138,23 @@ public sealed class CustomPathPickerDialog : Form
         _treeFolders.ShowLines = true;
         _treeFolders.ShowPlusMinus = true;
         _treeFolders.Margin = new Padding(0, 0, 5, 0);
+        _treeFolders.BackColor = DarkPalette.InputBackground;
+        _treeFolders.ForeColor = DarkPalette.TextPrimary;
+        _treeFolders.BorderStyle = BorderStyle.FixedSingle;
+        _treeFolders.DrawMode = TreeViewDrawMode.OwnerDrawText;
+        _treeFolders.DrawNode += (_, e) =>
+        {
+            if (e.Node is null)
+            {
+                return;
+            }
+
+            var selected = (e.State & TreeNodeStates.Selected) != 0;
+            var bg = selected ? DarkPalette.ElevatedHover : DarkPalette.InputBackground;
+            using var brush = new SolidBrush(bg);
+            e.Graphics.FillRectangle(brush, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, e.Node.Text, _treeFolders.Font, e.Bounds, DarkPalette.TextPrimary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        };
 
         _listEntries.Dock = DockStyle.Fill;
         _listEntries.View = View.Details;
@@ -141,6 +163,35 @@ public sealed class CustomPathPickerDialog : Form
         _listEntries.HideSelection = false;
         _listEntries.GridLines = false;
         _listEntries.Margin = new Padding(3, 0, 0, 0);
+        _listEntries.BackColor = DarkPalette.InputBackground;
+        _listEntries.ForeColor = DarkPalette.TextPrimary;
+        _listEntries.BorderStyle = BorderStyle.FixedSingle;
+        _listEntries.OwnerDraw = true;
+        _listEntries.DrawColumnHeader += (_, e) =>
+        {
+            using var brush = new SolidBrush(DarkPalette.ElevatedHover);
+            e.Graphics.FillRectangle(brush, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, e.Header?.Text ?? string.Empty, _listEntries.Font, e.Bounds, DarkPalette.TextPrimary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        };
+        _listEntries.DrawItem += (_, e) =>
+        {
+            var selected = (e.State & ListViewItemStates.Selected) != 0;
+            var bg = selected ? DarkPalette.ElevatedHover : DarkPalette.InputBackground;
+            using var brush = new SolidBrush(bg);
+            e.Graphics.FillRectangle(brush, e.Bounds);
+            var item = e.Item;
+            var xOffset = e.Bounds.X;
+            for (var i = 0; i < item.SubItems.Count && i < _listEntries.Columns.Count; i++)
+            {
+                var col = _listEntries.Columns[i];
+                var sub = item.SubItems[i];
+                var align = col.TextAlign == HorizontalAlignment.Right
+                    ? TextFormatFlags.Right
+                    : TextFormatFlags.Left;
+                TextRenderer.DrawText(e.Graphics, sub.Text, _listEntries.Font, new Rectangle(xOffset + 2, e.Bounds.Y, col.Width - 4, e.Bounds.Height), DarkPalette.TextPrimary, align | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                xOffset += col.Width;
+            }
+        };
         _listEntries.Columns.Add("Name", 240);
         _listEntries.Columns.Add("Type", 95);
         _listEntries.Columns.Add("Size", 80, HorizontalAlignment.Right);
@@ -163,7 +214,7 @@ public sealed class CustomPathPickerDialog : Form
         footerPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         _lblBrowserStatus.AutoSize = true;
-        _lblBrowserStatus.ForeColor = Color.FromArgb(71, 85, 105);
+        _lblBrowserStatus.ForeColor = DarkPalette.TextSecondary;
         _lblBrowserStatus.Font = new Font("Segoe UI", 8.25F);
         _lblBrowserStatus.Margin = new Padding(0, 0, 0, 4);
 
@@ -187,6 +238,9 @@ public sealed class CustomPathPickerDialog : Form
             Margin = new Padding(0, 0, 6, 0)
         };
         _txtSelectedPath.Dock = DockStyle.Fill;
+        _txtSelectedPath.BackColor = DarkPalette.InputBackground;
+        _txtSelectedPath.ForeColor = DarkPalette.TextPrimary;
+        _txtSelectedPath.BorderStyle = BorderStyle.FixedSingle;
         selectedRow.Controls.Add(lblSelected, 0, 0);
         selectedRow.Controls.Add(_txtSelectedPath, 1, 0);
 
@@ -210,7 +264,13 @@ public sealed class CustomPathPickerDialog : Form
 
         if (_mode != CustomPickerMode.SelectFolder)
         {
-            var filterDesc = _mode == CustomPickerMode.SelectZipFile ? "Showing *.zip backups" : "Showing *.json configs";
+            var filterDesc = _mode switch
+            {
+                CustomPickerMode.SelectZipFile => "Showing *.zip backups",
+                CustomPickerMode.SelectJsonConfigFile => "Showing *.json configs",
+                CustomPickerMode.SelectImageFile => "Showing *.png / *.jpg cover art",
+                _ => "Showing matching files"
+            };
             _chkShowAllFiles.Text = $"Show all files (*.*)  [{filterDesc} by default]";
             _chkShowAllFiles.AutoSize = true;
             _chkShowAllFiles.Margin = new Padding(0, 4, 0, 0);
@@ -222,7 +282,7 @@ public sealed class CustomPathPickerDialog : Form
             {
                 Text = "Tip: Double-click folders to open them, or highlight a folder and click Select Folder.",
                 AutoSize = true,
-                ForeColor = Color.FromArgb(100, 116, 139),
+                ForeColor = DarkPalette.TextMuted,
                 Font = new Font("Segoe UI", 8.25F),
                 Margin = new Padding(0, 5, 0, 0)
             };
@@ -245,6 +305,7 @@ public sealed class CustomPathPickerDialog : Form
             CustomPickerMode.SelectFolder => "Select Folder",
             CustomPickerMode.SelectZipFile => "Select .zip Backup",
             CustomPickerMode.SelectJsonConfigFile => "Import Config File",
+            CustomPickerMode.SelectImageFile => "Select Cover Image",
             _ => "Select"
         };
         _btnConfirm.Text = confirmText;
@@ -254,7 +315,7 @@ public sealed class CustomPathPickerDialog : Form
         _btnConfirm.Padding = new Padding(12, 3, 12, 3);
         _btnConfirm.FlatStyle = FlatStyle.Flat;
         _btnConfirm.FlatAppearance.BorderSize = 0;
-        _btnConfirm.BackColor = Color.FromArgb(37, 99, 235);
+        _btnConfirm.BackColor = DarkPalette.ParseHex("#00A8E8");
         _btnConfirm.ForeColor = Color.White;
         _btnConfirm.Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold);
         _btnConfirm.Margin = new Padding(0, 0, 6, 0);
@@ -365,7 +426,7 @@ public sealed class CustomPathPickerDialog : Form
         {
             Text = "Quick Jump:",
             AutoSize = true,
-            ForeColor = Color.FromArgb(51, 65, 85),
+            ForeColor = DarkPalette.TextSecondary,
             Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold),
             Margin = new Padding(0, 5, 5, 2)
         };
@@ -383,10 +444,15 @@ public sealed class CustomPathPickerDialog : Form
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 MinimumSize = new Size(0, 25),
                 Padding = new Padding(6, 1, 6, 1),
-                FlatStyle = FlatStyle.System,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = DarkPalette.ElevatedHover,
+                ForeColor = DarkPalette.TextPrimary,
                 Margin = new Padding(0, 0, 4, 3),
                 Tag = jump.FullPath
             };
+            btn.FlatAppearance.BorderColor = DarkPalette.Border;
+            btn.FlatAppearance.BorderSize = 1;
+            btn.FlatAppearance.MouseOverBackColor = DarkPalette.Border;
             btn.Click += (_, _) => NavigateToDirectory(jump.FullPath, syncTreeSelection: true);
             _quickJumpFlow.Controls.Add(btn);
 
@@ -448,7 +514,7 @@ public sealed class CustomPathPickerDialog : Form
 
         if (!listing.Success)
         {
-            _lblBrowserStatus.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblBrowserStatus.ForeColor = DarkPalette.Danger;
             _lblBrowserStatus.Text = listing.ErrorMessage ?? $"Could not open '{targetDir}'.";
             return;
         }
@@ -505,7 +571,7 @@ public sealed class CustomPathPickerDialog : Form
 
         var folderCount = listing.Entries.Count(e => e.IsDirectory);
         var fileCount = listing.Entries.Count - folderCount;
-        _lblBrowserStatus.ForeColor = Color.FromArgb(71, 85, 105);
+        _lblBrowserStatus.ForeColor = DarkPalette.TextSecondary;
         _lblBrowserStatus.Text = _mode == CustomPickerMode.SelectFolder
             ? $"{folderCount} subfolder(s) in '{_currentDirectory}' (Kiosk-safe System.IO browser)"
             : $"{folderCount} folder(s), {fileCount} matching file(s) in '{_currentDirectory}' (Kiosk-safe System.IO browser)";
@@ -566,7 +632,7 @@ public sealed class CustomPathPickerDialog : Form
         }
         catch (Exception ex)
         {
-            _lblBrowserStatus.ForeColor = Color.FromArgb(185, 28, 28);
+            _lblBrowserStatus.ForeColor = DarkPalette.Danger;
             _lblBrowserStatus.Text = $"Could not navigate to parent folder: {ex.Message}";
         }
     }
@@ -751,7 +817,12 @@ public sealed class CustomPathPickerDialog : Form
         btn.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         btn.MinimumSize = new Size(0, 27);
         btn.Padding = new Padding(8, 2, 8, 2);
-        btn.FlatStyle = FlatStyle.System;
+        btn.FlatStyle = FlatStyle.Flat;
+        btn.BackColor = DarkPalette.ElevatedHover;
+        btn.ForeColor = DarkPalette.TextPrimary;
+        btn.FlatAppearance.BorderColor = DarkPalette.Border;
+        btn.FlatAppearance.BorderSize = 1;
+        btn.FlatAppearance.MouseOverBackColor = DarkPalette.Border;
         btn.Margin = new Padding(2, 1, 2, 1);
     }
 

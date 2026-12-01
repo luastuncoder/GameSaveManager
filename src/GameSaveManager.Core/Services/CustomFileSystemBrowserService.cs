@@ -4,7 +4,8 @@ public enum CustomPickerMode
 {
     SelectFolder,
     SelectZipFile,
-    SelectJsonConfigFile
+    SelectJsonConfigFile,
+    SelectImageFile
 }
 
 public sealed record FileSystemEntryItem(
@@ -327,10 +328,21 @@ public static class CustomFileSystemBrowserService
         }
     }
 
+    public static bool IsCoverImageFileName(string fileName)
+    {
+        var ext = Path.GetExtension(fileName);
+        return string.Equals(ext, ".png", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".jpg", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".jpeg", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".bmp", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".webp", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool MatchesFileFilter(string fileName, CustomPickerMode mode) => mode switch
     {
         CustomPickerMode.SelectZipFile => string.Equals(Path.GetExtension(fileName), ".zip", StringComparison.OrdinalIgnoreCase),
         CustomPickerMode.SelectJsonConfigFile => string.Equals(Path.GetExtension(fileName), ".json", StringComparison.OrdinalIgnoreCase),
+        CustomPickerMode.SelectImageFile => IsCoverImageFileName(fileName),
         _ => false
     };
 

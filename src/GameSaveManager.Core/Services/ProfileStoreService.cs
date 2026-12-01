@@ -173,6 +173,14 @@ public static class ProfileStoreService
             store.AutoBackupIntervalMinutes = 10;
         }
 
+        if (string.IsNullOrWhiteSpace(store.AppConfigDriveFolderUrl))
+        {
+            store.AppConfigDriveFolderUrl = ProfileStoreData.DefaultAppConfigDriveFolderUrl;
+        }
+
+        store.AccentThemeId = AccentThemeService.NormalizeThemeId(store.AccentThemeId);
+        store.LastConfigSyncFileId ??= string.Empty;
+
         foreach (var profile in store.Profiles)
         {
             if (string.IsNullOrWhiteSpace(profile.Id))
@@ -183,6 +191,8 @@ public static class ProfileStoreService
             profile.DisplayName ??= string.Empty;
             profile.SourceSaveFolderPath ??= string.Empty;
             profile.GoogleDriveFolderUrl ??= string.Empty;
+            profile.CoverImagePath ??= string.Empty;
+            profile.LastBackupFileName ??= string.Empty;
         }
 
         if (store.Profiles.Count > 0 &&

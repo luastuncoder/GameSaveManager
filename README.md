@@ -65,3 +65,14 @@ dotnet test GameSaveManager.sln
 - Defaults file picker to `%USERPROFILE%\Downloads` (`*.zip`).
 - **Path & Zip-Slip Pre-Flight Guards:** Blocks accidental wipes of root/special directories (`C:\`, `C:\Users\kiosk`, `Documents`, `Desktop`, `Downloads`, `AppData`, `C:\Windows`, `C:\Program Files`) and validates archive integrity + Zip-Slip containment *before* touching existing saves.
 - **Automatic Rollback Snapshot:** Compresses any existing files in the target save folder to `Backups\<GameName>_pre-restore_<timestamp>.zip`, clears stale autosaves (including `ReadOnly`-flagged files), creates any missing parent folders, and extracts cleanly.
+
+### 5. Dark Gaming Launcher UI, Game Cards & Live Stats
+- **Modern Dark Theme:** Deep charcoal base (`#111318`), elevated cards (`#1A1D26`), subtle borders (`#2A2F3D`), custom-painted rounded buttons/cards with hover/active transitions, dark Windows title bar (`DwmSetWindowAttribute`), and a terminal-style `Cascadia Mono` activity log with color-coded lines (green success, cyan info, amber/red warnings).
+- **Game Library Cards & Cover Art:** Visual cards with cover thumbnails (pick via the kiosk-safe browser or drag & drop a `.png`/`.jpg` onto a card; generated monogram fallback), game title, and last-backup status.
+- **Live Save Stats & Progress:** Compact stats bar (`24.6 MB • 14 files • Last backed up 8m ago`) plus an accent progress bar during compression and Drive uploads.
+- **Accent Theme Presets:** *GeForce Green*, *Cyber Blue*, *Crimson Spider*, *Violet Neon* — selectable in the top bar and saved in `profiles.json`.
+
+### 6. Automatic `profiles.json` Drive Sync
+- **App Config Drive Folder URL** (default `https://drive.google.com/drive/folders/1nI6OZAUm6HvOOBZ4HGKrtDN_wGCYyKMg`) stored inside `profiles.json`.
+- While **Direct Google Drive API Upload** is active, **Save Profile Changes** and **Export Config** automatically upload/update `profiles.json` in place on Drive (`PATCH` if it already exists, `POST` to create), so config edits survive GeForce NOW session wipes without manual re-uploads.
+- **Sync Config Now** button + top-bar sync status indicator (`Config synced to Drive • HH:mm`).

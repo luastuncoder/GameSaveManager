@@ -227,7 +227,7 @@ public sealed class GoogleDriveClient : IGoogleDriveUploader
         var url = $"https://www.googleapis.com/upload/drive/v3/files/{Uri.EscapeDataString(existingFileId)}?uploadType=media&fields=id,name,webViewLink";
         using var fileStream = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using var content = new StreamContent(fileStream);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        content.Headers.ContentType = new MediaTypeHeaderValue(InferContentType(zipPath));
 
         using var req = new HttpRequestMessage(HttpMethod.Patch, url) { Content = content };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -271,7 +271,7 @@ public sealed class GoogleDriveClient : IGoogleDriveUploader
         HttpContent zipContent = progress is null
             ? new StreamContent(fileStream)
             : new ProgressStreamContent(fileStream, progress);
-        zipContent.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        zipContent.Headers.ContentType = new MediaTypeHeaderValue(InferContentType(zipPath));
         multipart.Add(zipContent);
 
         const string uploadUrl = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink";
@@ -596,6 +596,28 @@ public sealed class GoogleDriveClient : IGoogleDriveUploader
 
     internal static string EscapeDriveQueryLiteral(string raw)
         => raw.Replace("\\", "\\\\").Replace("'", "\\'");
+
+    internal static string InferContentType(string filePath)
+    {
+        var ext = Path.GetExtension(filePath);
+        if (string.Equals(ext, ".json", StringComparison.OrdinalIgnoreCase))
+        {
+            return "application/json";
+        }
+
+        if (string.Equals(ext, ".png", StringComparison.OrdinalIgnoreCase))
+        {
+            return "image/png";
+        }
+
+        if (string.Equals(ext, ".jpg", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(ext, ".jpeg", StringComparison.OrdinalIgnoreCase))
+        {
+            return "image/jpeg";
+        }
+
+        return "application/zip";
+    }
 
     private static string Base64UrlEncode(byte[] bytes)
         => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
