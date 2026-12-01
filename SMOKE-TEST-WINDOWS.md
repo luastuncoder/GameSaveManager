@@ -2,6 +2,21 @@
 
 Publish artifact: `publish/GameSaveManager.exe` (commits `a2f926e` + `e4005d1`, 96/96 tests green).
 
+## Build first (Windows machine — required from 2026-12-01 sessions onward)
+
+The build sandbox can no longer reach `dot.net` / `nuget.org` / GitHub release assets
+(egress allowlist tightened — see HANDOFF.md "Toolchain note"), so the artifact is now
+built **on Windows**, on the same box that runs the smoke test:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\publish-windows.ps1
+```
+
+The script runs the exact HANDOFF publish command, then the binary gate checks
+(PE `0x8664`, whole-file `asInvoker` scan, ICO payload). When it prints
+`PUBLISH + BINARY GATE: ALL OK`, continue below. Then run `dotnet test GameSaveManager.sln`
+(publish-before-test order still applies: 95/96 until the exe exists, 96/96 after).
+
 ## 0. Crash-log baseline
 Note the line count of `GameSaveManager-crash.log` (exe dir → Desktop → Downloads fallback chain).
 After the whole smoke test, the file must have **zero new entries**. Repeats are deduped into one

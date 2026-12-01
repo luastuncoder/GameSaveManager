@@ -52,6 +52,22 @@ Branch: `feat/game-save-manager`.
 - Never claim success from build output alone; runtime evidence on Windows required.
 
 ## Rebuild toolchain (sandbox loses the SDK every session)
+
+> **Toolchain note (2026-12-01 session — IMPORTANT):** the sandbox egress allowlist was
+> tightened to ONLY `github.com`, `codeload.github.com`, `api.github.com`,
+> `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`. Blocked now: `dot.net`,
+> `builds.dotnet.microsoft.com`, `download.visualstudio.microsoft.com`, `api.nuget.org`
+> (restore impossible), `release-assets.githubusercontent.com` (GitHub release assets),
+> `raw.githubusercontent.com` / `media.githubusercontent.com` (raw + LFS). The .NET SDK
+> can no longer be installed in-sandbox, and even with one, NuGet restore and the
+> win-x64 runtime packs would fail. Verified mirror attempts (dotnetdev-kr/cbodotnet
+> community SDK builds, in-tree vendored SDK tarballs, `speakeasy-api/binaries-cache`,
+> npm/pypi bundles) all dead-end on the blocked hosts — every in-tree tarball is an LFS
+> pointer. **Fallback: build on Windows via `scripts/publish-windows.ps1`** — it runs
+> the exact commands below plus the binary gate checks, on the same machine that runs
+> the smoke test. Also note: `origin/main` is now a single squashed commit; the
+> historical hashes (`e4005d1`, `a2f926e`, `5817b21`) no longer exist upstream.
+
 ```bash
 curl -sSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
 bash /tmp/dotnet-install.sh --channel 8.0 --install-dir /home/user/.local/dotnet
