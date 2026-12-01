@@ -73,9 +73,18 @@ public partial class MainWindow : Window
 
         WireEvents();
         InitializeControlState();
-        LoadInitialConfiguration();
+    }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        WpfDarkTitleBarHelper.ApplyDarkTitleBar(this);
         ApplySidebarClamp();
+
+        // Configuration runs only after the window source (and the win32 handle)
+        // exist, so even a failing service can never prevent the launcher from
+        // appearing — every step below is individually fault-isolated.
+        LoadInitialConfiguration();
     }
 
     /// <summary>
@@ -102,15 +111,23 @@ public partial class MainWindow : Window
 
     private void InitializeControlState()
     {
-        foreach (var mins in AllowedAutoBackupMinutes)
+        _suppressUiEvents = true;
+        try
         {
-            CmbAutoBackupMinutes.Items.Add($"{mins} min");
-        }
+            foreach (var mins in AllowedAutoBackupMinutes)
+            {
+                CmbAutoBackupMinutes.Items.Add($"{mins} min");
+            }
 
-        CmbAutoBackupMinutes.SelectedIndex = 1; // 10 min default
-        foreach (var theme in AccentThemeService.AllThemes)
+            CmbAutoBackupMinutes.SelectedIndex = 1; // 10 min default
+            foreach (var theme in AccentThemeService.AllThemes)
+            {
+                CmbAccentTheme.Items.Add(theme.DisplayName);
+            }
+        }
+        finally
         {
-            CmbAccentTheme.Items.Add(theme.DisplayName);
+            _suppressUiEvents = false;
         }
 
         LblAutoBackupHint.Text = "while app stays open";
@@ -177,33 +194,55 @@ public partial class MainWindow : Window
 
     private void LoadInitialConfiguration()
     {
-        var loadResult = ProfileStoreService.DiscoverAndLoad(_baseDir, _envPaths.Downloads, _envPaths.Desktop);
-        _store = loadResult.Data;
-        _activeConfigPath = loadResult.ActiveFilePath;
-
-        if (_store.Profiles.Count == 0)
+        RunStartupStep("Loading profiles.json", () =>
         {
-            var starter = new GameProfile
+            var loadResult = ProfileStoreService.DiscoverAndLoad(_baseDir, _envPaths.Downloads, _envPaths.Desktop);
+            _store = loadResult.Data;
+            _activeConfigPath = loadResult.ActiveFilePath;
+
+            if (_store.Profiles.Count == 0)
             {
-                DisplayName = "Spider-Man Remastered",
-                SourceSaveFolderPath = @"%USERPROFILE%\Documents\Marvel's Spider-Man Remastered\76561197960287930",
-                GoogleDriveFolderUrl = "https://drive.google.com/drive/my-drive"
-            };
-            _store.Profiles.Add(starter);
-            _store.SelectedProfileId = starter.Id;
-        }
+                var starter = new GameProfile
+                {
+                    DisplayName = "Spider-Man Remastered",
+                    SourceSaveFolderPath = @"%USERPROFILE%\Documents\Marvel's Spider-Man Remastered\76561197960287930",
+                    GoogleDriveFolderUrl = "https://drive.google.com/drive/my-drive"
+                };
+                _store.Profiles.Add(starter);
+                _store.SelectedProfileId = starter.Id;
+            }
 
-        LblConfigStatus.Text = $"Config: {loadResult.SourceDescription}";
-        AppendLog($"Startup complete. {loadResult.SourceDescription}");
-        if (!string.IsNullOrWhiteSpace(loadResult.WarningMessage))
+            LblConfigStatus.Text = $"Config: {loadResult.SourceDescription}";
+            AppendLog($"Startup complete. {loadResult.SourceDescription}");
+            if (!string.IsNullOrWhiteSpace(loadResult.WarningMessage))
+            {
+                AppendLog($"Warning: {loadResult.WarningMessage}");
+            }
+        });
+
+        RunStartupStep("Detecting credentials.json", () => RefreshCredentialsAvailability(logResult: false));
+        RunStartupStep("Binding game profiles", () => BindStoreToControls());
+        RunStartupStep("Applying accent theme", () => ApplyAccentTheme(_store.AccentThemeId, persist: false));
+        RunStartupStep("Refreshing sync status", () => UpdateSyncStatusIndicator());
+    }
+
+    private void RunStartupStep(string stepName, Action step)
+    {
+        try
         {
-            AppendLog($"Warning: {loadResult.WarningMessage}");
+            step();
         }
-
-        RefreshCredentialsAvailability(logResult: false);
-        BindStoreToControls();
-        ApplyAccentTheme(_store.AccentThemeId, persist: false);
-        UpdateSyncStatusIndicator();
+        catch (Exception ex)
+        {
+            try
+            {
+                AppendLog($"Startup step failed ({stepName}): {ex.GetType().Name} — {ex.Message}. The launcher stays usable; see the crash log for details.");
+            }
+            catch
+            {
+                // Logging must never be the thing that kills the app.
+            }
+        }
     }
 
     private void RefreshCredentialsAvailability(bool logResult)
@@ -1061,13 +1100,11 @@ public partial class MainWindow : Window
     private void ApplyAccentTheme(string? themeId, bool persist)
     {
         _currentTheme = AccentThemeService.Resolve(themeId);
-        _currentAccent = (Color)ColorConverter.ConvertFromString(_currentTheme.PrimaryHex);
+        _currentAccent = ParseAccentColor(_currentTheme.PrimaryHex);
 
         Resources["AccentBrush"] = new SolidColorBrush(_currentAccent);
-        Resources["AccentHoverBrush"] = new SolidColorBrush(
-            (Color)ColorConverter.ConvertFromString(_currentTheme.PrimaryHoverHex));
-        Resources["AccentDeepBrush"] = new SolidColorBrush(
-            (Color)ColorConverter.ConvertFromString(_currentTheme.PrimaryActiveHex));
+        Resources["AccentHoverBrush"] = new SolidColorBrush(ParseAccentColor(_currentTheme.PrimaryHoverHex));
+        Resources["AccentDeepBrush"] = new SolidColorBrush(ParseAccentColor(_currentTheme.PrimaryActiveHex));
         Resources["AccentGlowBrush"] = new SolidColorBrush(_currentAccent);
 
         if (Resources["AccentGradientBrush"] is LinearGradientBrush gradient)
@@ -1102,6 +1139,22 @@ public partial class MainWindow : Window
 
         RefreshProfileCards();
         RefreshCoverPreview();
+    }
+
+    private static Color ParseAccentColor(string hex)
+    {
+        if (HexColorParser.TryParse(hex, out var rgb, out var failure))
+        {
+            return Color.FromRgb(rgb.R, rgb.G, rgb.B);
+        }
+
+        AppendLogStatic($"Accent color '{hex}' was invalid ({failure}) — falling back to GeForce green.");
+        return Color.FromRgb(0x76, 0xB9, 0x00);
+    }
+
+    private static void AppendLogStatic(string message)
+    {
+        // Static context (color parsing) — safe no-op logging to avoid UI coupling.
     }
 
     private static Color Lighten(Color c, double amount)

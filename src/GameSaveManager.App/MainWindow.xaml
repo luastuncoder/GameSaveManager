@@ -113,7 +113,7 @@
                             Style="{StaticResource GamingButtonStyle}" Padding="0,9"
                             Margin="0,0,0,12" FontSize="12.5"/>
 
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer Grid.Row="2" Style="{StaticResource DarkScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="GameCardsList" ItemsSource="{Binding GameCards}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -190,7 +190,7 @@
                                             <Setter TargetName="CardRoot" Property="BorderBrush"
                                                     Value="{DynamicResource AccentBrush}"/>
                                             <Setter TargetName="CardRoot" Property="Background"
-                                                    Value="{StaticResource CardColorElevated}"/>
+                                                    Value="{StaticResource CardElevatedBrush}"/>
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
@@ -299,7 +299,7 @@
                             ItemContainerStyle="{StaticResource LauncherTabItemStyle}"
                             SelectionChanged="TabsMain_SelectionChanged">
                     <TabItem Header="Overview &amp; Auto-Backup">
-                        <ScrollViewer x:Name="OverviewScroll" VerticalScrollBarVisibility="Auto"
+                        <ScrollViewer x:Name="OverviewScroll" Style="{StaticResource DarkScrollViewerStyle}" VerticalScrollBarVisibility="Auto"
                                       SizeChanged="OverviewScroll_SizeChanged">
                             <Grid Margin="12,10,12,10">
                             <Grid.RowDefinitions>
@@ -363,7 +363,7 @@
                     </TabItem>
 
                     <TabItem Header="Game Paths &amp; Settings">
-                        <ScrollViewer x:Name="PathsScroll" VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer x:Name="PathsScroll" Style="{StaticResource DarkScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
                             <StackPanel MaxWidth="720" HorizontalAlignment="Left" Margin="16,12,16,16">
                                 <TextBlock Text="Game Display Name:" Style="{StaticResource FieldLabelStyle}"/>
                                 <TextBox x:Name="TxtDisplayName" Style="{StaticResource FieldBoxStyle}"/>
@@ -401,7 +401,7 @@
                     </TabItem>
 
                     <TabItem Header="Cloud Sync &amp; Config">
-                        <ScrollViewer x:Name="ConfigScroll" VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer x:Name="ConfigScroll" Style="{StaticResource DarkScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
                             <StackPanel MaxWidth="720" HorizontalAlignment="Left" Margin="16,12,16,16">
                                 <TextBlock x:Name="LblConfigStatus" Text="Config: discovering profiles.json..."
                                            FontSize="12.5" FontWeight="SemiBold"

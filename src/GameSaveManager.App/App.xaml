@@ -480,13 +480,9 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ProgressBar">
                         <Grid>
-                            <Border x:Name="Track" CornerRadius="4" Background="{TemplateBinding Background}"/>
+                            <Border x:Name="PART_Track" CornerRadius="4" Background="{TemplateBinding Background}"/>
                             <Border x:Name="PART_Indicator" CornerRadius="4" HorizontalAlignment="Left"
-                                    Background="{TemplateBinding Foreground}" Opacity="0.95">
-                                <Border.Clip>
-                                    <RectangleGeometry Rect="0,0,0,8"/>
-                                </Border.Clip>
-                            </Border>
+                                    Background="{TemplateBinding Foreground}" Opacity="0.95"/>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
@@ -578,7 +574,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="ScrollViewer">
+        <Style x:Key="DarkScrollViewerStyle" TargetType="ScrollViewer">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollViewer">

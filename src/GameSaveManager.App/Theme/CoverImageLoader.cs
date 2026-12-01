@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GameSaveManager.Core.Models;
+using GameSaveManager.Core.Services;
 
 namespace GameSaveManager.App.Theme;
 
@@ -53,7 +54,9 @@ public static class CoverImageLoader
     public static ImageSource CreateMonogram(string? displayName, string accentHex, int size)
     {
         var initials = GetInitials(displayName);
-        var accent = ColorConverter.ConvertFromString(accentHex) is Color c ? c : Color.FromRgb(0x76, 0xB9, 0x00);
+        var accent = HexColorParser.TryParse(accentHex, out var rgb, out _)
+            ? Color.FromRgb(rgb.R, rgb.G, rgb.B)
+            : Color.FromRgb(0x76, 0xB9, 0x00);
 
         var visual = new DrawingVisual();
         using (var ctx = visual.RenderOpen())
@@ -73,7 +76,7 @@ public static class CoverImageLoader
                 new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
                 size * 0.42,
                 new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0)),
-                96);
+                1.0);
             ctx.DrawText(
                 formatted,
                 new Point((size - formatted.Width) / 2, (size - formatted.Height) / 2));
