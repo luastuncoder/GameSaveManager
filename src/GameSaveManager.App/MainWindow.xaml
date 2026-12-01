@@ -53,7 +53,8 @@
                     <Image Source="pack://application:,,,/GameSaveManager.ico" Width="16" Height="16"
                            RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
                     <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                               FontSize="12" FontWeight="SemiBold"
+                               FontSize="11.5" FontWeight="SemiBold"
+                               FontFamily="{StaticResource DisplayFontFamily}"
                                Foreground="{StaticResource TextSecondaryBrush}"
                                Margin="9,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
@@ -79,6 +80,7 @@
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="GAMESAVEMANAGER" FontSize="19" FontWeight="Bold"
+                                   FontFamily="{StaticResource DisplayFontFamily}"
                                    Foreground="{StaticResource TextPrimaryBrush}"/>
                         <Border Style="{StaticResource PillBadgeStyle}" Margin="10,0,0,0">
                             <TextBlock x:Name="LblWordmarkBadge" Text="CLOUD SAVE LAUNCHER"
@@ -135,8 +137,13 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="GAME LIBRARY" FontSize="12" FontWeight="Bold"
-                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,9"/>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,9">
+                        <Rectangle Width="3" RadiusX="1.5" RadiusY="1.5"
+                                   Fill="{DynamicResource AccentBrush}" Margin="0,1,7,1"/>
+                        <TextBlock Text="GAME LIBRARY" FontSize="12" FontWeight="Bold"
+                                   FontFamily="{StaticResource DisplayFontFamily}"
+                                   Foreground="{StaticResource TextSecondaryBrush}"/>
+                    </StackPanel>
 
                     <Button Grid.Row="1" x:Name="BtnAddGame" Content="+ Add Game"
                             Style="{StaticResource GamingButtonStyle}" Padding="0,9"
@@ -145,17 +152,20 @@
                     <ScrollViewer Grid.Row="2" Style="{StaticResource DarkScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="GameCardsList" ItemsSource="{Binding GameCards}">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate>
+                                                                <DataTemplate>
                                     <Border x:Name="CardRoot" Background="{StaticResource CardBrush}"
                                             BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                                            CornerRadius="8" Padding="10,9" Margin="0,0,0,8" Cursor="Hand"
+                                            CornerRadius="2" Padding="0" Margin="0,0,0,8" Cursor="Hand"
                                             MouseLeftButtonDown="CardClicked"
                                             DragEnter="CardDragEnter" Drop="CardDragDrop"
                                             Tag="{Binding Id}"
                                             RenderTransformOrigin="0.5,0.5"
                                             ToolTip="Drag &amp; drop a .png/.jpg onto a card to set its cover art.">
                                         <Border.RenderTransform>
-                                            <ScaleTransform x:Name="CardScale" ScaleX="1" ScaleY="1"/>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="CardScale" ScaleX="1" ScaleY="1"/>
+                                                <TranslateTransform x:Name="CardLift" Y="0"/>
+                                            </TransformGroup>
                                         </Border.RenderTransform>
                                         <Border.Resources>
                                             <Storyboard x:Key="CardHoverIn">
@@ -173,6 +183,13 @@
                                                         <BackEase EasingMode="EaseOut" Amplitude="1.4"/>
                                                     </DoubleAnimation.EasingFunction>
                                                 </DoubleAnimation>
+                                                <DoubleAnimation Storyboard.TargetName="CardLift"
+                                                                 Storyboard.TargetProperty="Y"
+                                                                 To="-2" Duration="0:0:0.15">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <CubicEase EasingMode="EaseOut"/>
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
                                             </Storyboard>
                                             <Storyboard x:Key="CardHoverOut">
                                                 <DoubleAnimation Storyboard.TargetName="CardScale"
@@ -181,6 +198,9 @@
                                                 <DoubleAnimation Storyboard.TargetName="CardScale"
                                                                  Storyboard.TargetProperty="ScaleY"
                                                                  To="1" Duration="0:0:0.15"/>
+                                                <DoubleAnimation Storyboard.TargetName="CardLift"
+                                                                 Storyboard.TargetProperty="Y"
+                                                                 To="0" Duration="0:0:0.15"/>
                                             </Storyboard>
                                         </Border.Resources>
                                         <Border.Triggers>
@@ -191,36 +211,80 @@
                                                 <BeginStoryboard Storyboard="{StaticResource CardHoverOut}"/>
                                             </EventTrigger>
                                         </Border.Triggers>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8"
-                                                    Background="{StaticResource FieldBrush}" VerticalAlignment="Center">
-                                                <Border.Clip>
-                                                    <RectangleGeometry Rect="0,0,48,48" RadiusX="8" RadiusY="8"/>
-                                                </Border.Clip>
-                                                <Image Source="{Binding Cover}" Width="48" Height="48"
-                                                       Stretch="UniformToFill"/>
-                                            </Border>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,6,0">
-                                                <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="Bold"
-                                                           Foreground="{StaticResource TextPrimaryBrush}"
-                                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
-                                                <TextBlock Text="{Binding Status}" FontSize="11.5"
-                                                           Foreground="{StaticResource TextSecondaryBrush}"
-                                                           Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
-                                                           ToolTip="{Binding Status}"/>
-                                            </StackPanel>
-                                            <Border Grid.Column="2" x:Name="StatusBadge"
-                                                    CornerRadius="8" Padding="7,3"
-                                                    Background="{StaticResource FieldBrush}"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="Bold"
-                                                           Foreground="{Binding BadgeBrush}"
-                                                           ToolTip="{Binding BadgeText}"/>
+                                        <!-- ═══ Cover-art-first card (Steam library pattern) ═══ -->
+                                        <Grid Height="132">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="96"/>
+                                                <RowDefinition Height="*"/>
+                                            </Grid.RowDefinitions>
+
+                                            <!-- Cover region -->
+                                            <Grid Grid.Row="0">
+                                                <Border Background="{StaticResource FieldBrush}">
+                                                    <Image Source="{Binding Cover}" Stretch="UniformToFill"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+
+                                                <!-- Placeholder: big initial on geometric two-tone diagonal -->
+                                                <Grid x:Name="CoverPlaceholder" Visibility="Hidden">
+                                                    <Border>
+                                                        <Border.Background>
+                                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                                <GradientStop Color="{StaticResource FieldColor}" Offset="0"/>
+                                                                <GradientStop Color="{StaticResource FieldColor}" Offset="0.5"/>
+                                                                <GradientStop Color="{StaticResource CardColorElevated}" Offset="0.5"/>
+                                                                <GradientStop Color="{StaticResource CardColorElevated}" Offset="1"/>
+                                                            </LinearGradientBrush>
+                                                        </Border.Background>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Initial}" FontSize="34" FontWeight="Bold"
+                                                               FontFamily="{StaticResource DisplayFontFamily}"
+                                                               Foreground="{StaticResource TextTertiaryBrush}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+
+                                                <!-- Bottom gradient overlay carries name + status over the art -->
+                                                <Border VerticalAlignment="Bottom">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                            <GradientStop Color="#00131822" Offset="0"/>
+                                                            <GradientStop Color="#CC131822" Offset="0.55"/>
+                                                            <GradientStop Color="#F2131822" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                    <StackPanel Margin="9,4,9,7">
+                                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Bold"
+                                                                   FontFamily="{StaticResource DisplayFontFamily}"
+                                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                                        <TextBlock Text="{Binding Status}" FontSize="10.5"
+                                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                                   Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding Status}"/>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <!-- Status badge pins top-left (notch owns the top-right) -->
+                                                <Border x:Name="StatusBadge" CornerRadius="2" Padding="6,2"
+                                                        Background="#CC0E131C"
+                                                        HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                        Margin="8,6,0,0">
+                                                    <TextBlock Text="{Binding BadgeText}" FontSize="9.5" FontWeight="Bold"
+                                                               Foreground="{Binding BadgeBrush}"
+                                                               ToolTip="{Binding BadgeText}"/>
+                                                </Border>
+
+                                                <!-- Notched top-right corner (reads as a cut against the canvas) -->
+                                                <Path Data="M 0,0 L 14,0 L 14,14 Z" Stretch="None"
+                                                      Fill="{StaticResource CanvasBrush}"
+                                                      HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                      IsHitTestVisible="False"/>
+                                            </Grid>
+
+                                            <!-- Accent base strip -->
+                                            <Border Grid.Row="1" Background="{StaticResource CardElevatedBrush}" Padding="9,4">
+                                                <Rectangle Height="2" RadiusX="1" RadiusY="1" VerticalAlignment="Center"
+                                                           Fill="{StaticResource BorderBrush}"/>
                                             </Border>
                                         </Grid>
                                     </Border>
@@ -231,8 +295,12 @@
                                             <Setter TargetName="CardRoot" Property="Background"
                                                     Value="{StaticResource CardElevatedBrush}"/>
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding Cover}" Value="{x:Null}">
+                                            <Setter TargetName="CoverPlaceholder" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
+
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
@@ -277,15 +345,21 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <Border Width="72" Height="72" CornerRadius="10"
+                                <Border Width="104" Height="104" CornerRadius="8"
                                         Background="{StaticResource FieldBrush}"
                                         BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                                         AllowDrop="True" DragEnter="WindowDragEnter" Drop="CoverPreviewDragDrop"
                                         ToolTip="Cover art preview. Drag &amp; drop a .png/.jpg here or click Set Cover.">
                                     <Border.Clip>
-                                        <RectangleGeometry Rect="0,0,72,72" RadiusX="10" RadiusY="10"/>
+                                        <RectangleGeometry Rect="0,0,104,104" RadiusX="8" RadiusY="8"/>
                                     </Border.Clip>
-                                    <Image x:Name="PicCoverPreview" Width="72" Height="72" Stretch="UniformToFill"/>
+                                    <Grid>
+                                        <Image x:Name="PicCoverPreview" Width="104" Height="104" Stretch="UniformToFill"/>
+                                        <Path Data="M 0,0 L 16,0 L 16,16 Z" Stretch="None"
+                                              Fill="{StaticResource CanvasBrush}"
+                                              HorizontalAlignment="Right" VerticalAlignment="Top"
+                                              IsHitTestVisible="False"/>
+                                    </Grid>
                                 </Border>
                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                     <Button x:Name="BtnSetCover" Content="Set Cover"
@@ -296,8 +370,9 @@
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
-                                <TextBlock x:Name="LblHeroGameTitle" Text="Select a game" FontSize="18"
-                                           FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"
+                                <TextBlock x:Name="LblHeroGameTitle" Text="Select a game" FontSize="19"
+                                           FontWeight="Bold" FontFamily="{StaticResource DisplayFontFamily}"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
                                            TextTrimming="CharacterEllipsis"/>
                                 <TextBlock x:Name="LblSaveStats" Text="No local save yet" FontSize="12.5"
                                            Foreground="{StaticResource TextSecondaryBrush}" Margin="0,5,0,0"
@@ -318,7 +393,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <Button Grid.Column="0" x:Name="BtnBackupNow" Content="BACKUP NOW"
-                                    Style="{StaticResource GamingButtonStyle}" MinWidth="150"
+                                    Style="{StaticResource BackupNowButtonStyle}" MinWidth="150"
                                     Margin="0,0,12,0" ToolTip="Zip the save folder and upload it to Google Drive (one click)."/>
                             <Button Grid.Column="1" x:Name="BtnRestoreNow" Content="RESTORE SAVE"
                                     Style="{StaticResource SteelButtonStyle}" MinWidth="150"
@@ -330,11 +405,47 @@
                                      x:Name="ProgressBackup" Style="{StaticResource GamingProgressStyle}"
                                      Minimum="0" Maximum="100" Height="8" Margin="0,12,0,0"
                                      Visibility="Collapsed"/>
+
+                        <!-- Progress ring (spin) — replaces the frozen bar during backup/restore -->
+                        <StackPanel Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="2"
+                                    x:Name="BackupProgressRing" Orientation="Horizontal"
+                                    Visibility="Collapsed" Margin="0,10,0,0">
+                            <Grid Width="22" Height="22">
+                                <Ellipse Stroke="{StaticResource FieldBrush}" StrokeThickness="3.5"/>
+                                <Path x:Name="RingArc" Data="M 11,2.5 A 8.5,8.5 0 1 1 2.5,11"
+                                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="3.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      RenderTransformOrigin="0.5,0.5">
+                                    <Path.RenderTransform>
+                                        <RotateTransform x:Name="RingSpin" Angle="0"/>
+                                    </Path.RenderTransform>
+                                </Path>
+                            </Grid>
+                            <TextBlock x:Name="LblProgressPercent" Text="" FontSize="11.5"
+                                       FontFamily="{StaticResource DisplayFontFamily}"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            <TextBlock Text="Working — do not close the app" FontSize="11.5"
+                                       Foreground="{StaticResource TextTertiaryBrush}"
+                                       VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            <StackPanel.Triggers>
+                                <EventTrigger RoutedEvent="Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation Storyboard.TargetName="RingSpin"
+                                                             Storyboard.TargetProperty="Angle"
+                                                             From="0" To="360" Duration="0:0:1.1"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </StackPanel.Triggers>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- CLEAN TABS -->
-                <TabControl Grid.Row="1" x:Name="TabsMain" Style="{StaticResource LauncherTabStyle}"
+                <!-- CLEAN TABS (sliding accent underline overlays the header row) -->
+                <Grid Grid.Row="1">
+                <TabControl x:Name="TabsMain" Style="{StaticResource LauncherTabStyle}"
                             ItemContainerStyle="{StaticResource LauncherTabItemStyle}"
                             SelectionChanged="TabsMain_SelectionChanged">
                     <TabItem Header="Overview &amp; Auto-Backup">
@@ -478,8 +589,13 @@
                                         BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                                         CornerRadius="8" Padding="14" Margin="0,14,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="SYNC SUMMARY" FontSize="12" FontWeight="Bold"
-                                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                            <Rectangle Width="3" RadiusX="1.5" RadiusY="1.5"
+                                                       Fill="{DynamicResource AccentBrush}" Margin="0,1,7,1"/>
+                                            <TextBlock Text="SYNC SUMMARY" FontSize="12" FontWeight="Bold"
+                                                       FontFamily="{StaticResource DisplayFontFamily}"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        </StackPanel>
                                         <TextBlock x:Name="LblSummaryProfiles" Text="Profiles: —" FontSize="12"
                                                    Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"
                                                    TextTrimming="CharacterEllipsis"/>
@@ -499,7 +615,32 @@
                         </ScrollViewer>
                     </TabItem>
                 </TabControl>
+                    <Canvas x:Name="TabUnderlineHost" IsHitTestVisible="False">
+                        <Border x:Name="TabUnderline" Height="2.5" CornerRadius="1.25"
+                                Background="{DynamicResource AccentBrush}" Opacity="0.95"/>
+                    </Canvas>
+                </Grid>
             </Grid>
+        </Grid>
+        <!-- Depth overlays: static vignette + faint scanlines (pointer-transparent, no per-frame animation) -->
+        <Grid Grid.Row="2" IsHitTestVisible="False" Margin="10,10,10,10">
+            <Border>
+                <Border.Background>
+                    <RadialGradientBrush GradientOrigin="0.5,0.42" Center="0.5,0.42">
+                        <GradientStop Color="#00000000" Offset="0.55"/>
+                        <GradientStop Color="#2E000000" Offset="1"/>
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+            <Border Opacity="0.05">
+                <Border.Background>
+                    <DrawingBrush TileMode="Tile" Viewport="0,0,2,2" ViewportUnits="Absolute">
+                        <DrawingBrush.Drawing>
+                            <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 H2 V1 H0 Z"/>
+                        </DrawingBrush.Drawing>
+                    </DrawingBrush>
+                </Border.Background>
+            </Border>
         </Grid>
     </Grid>
 </Window>

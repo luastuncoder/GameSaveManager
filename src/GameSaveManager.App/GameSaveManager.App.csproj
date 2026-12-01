@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <Resource Include="GameSaveManager.ico" />
+    <Resource Include="Fonts\ChakraPetch-Bold.ttf" />
+    <Resource Include="Fonts\ChakraPetch-SemiBold.ttf" />
   </ItemGroup>
 
   <ItemGroup>

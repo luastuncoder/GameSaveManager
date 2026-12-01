@@ -77,6 +77,8 @@ public partial class MainWindow : Window
         BtnMaximizeWin.Click += (_, _) => ToggleMaximize();
         BtnCloseWin.Click += (_, _) => Close();
         StateChanged += (_, _) => UpdateMaximizeButtonGlyph();
+        TabsMain.Loaded += (_, _) => MoveTabUnderline(animate: false);
+        TabsMain.SizeChanged += (_, _) => MoveTabUnderline(animate: false);
 
         WireEvents();
         InitializeControlState();
@@ -1189,6 +1191,15 @@ public partial class MainWindow : Window
             gradient.GradientStops[2].Color = Darken(baseColor, 0.28);
         }
 
+        // Hover gradient follows the accent too (brush-swap hover everywhere).
+        if (Resources["AccentGradientHoverBrush"] is LinearGradientBrush hoverGradient)
+        {
+            var hoverBase = ParseAccentColor(_currentTheme.PrimaryHoverHex);
+            hoverGradient.GradientStops[0].Color = Lighten(hoverBase, 0.22);
+            hoverGradient.GradientStops[1].Color = hoverBase;
+            hoverGradient.GradientStops[2].Color = Darken(hoverBase, 0.28);
+        }
+
         _suppressUiEvents = true;
         try
         {
@@ -1508,6 +1519,7 @@ public partial class MainWindow : Window
                         var pct = backup.ZipSizeBytes > 0 ? (int)(sent * 100 / backup.ZipSizeBytes) : 100;
                         var scaled = 60 + (int)(Math.Clamp(pct, 0, 100) * 0.4);
                         ProgressBackup.Value = scaled;
+                        LblProgressPercent.Text = $"{Math.Clamp(pct, 0, 100)}%";
                         BtnBackupNow.Content = $"UPLOADING TO DRIVE... {Math.Clamp(pct, 0, 100)}%";
                     });
 
@@ -1707,8 +1719,12 @@ public partial class MainWindow : Window
 
     private void SetProgressVisible(bool visible, int value)
     {
-        ProgressBackup.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        // Progress ring (spin) replaces the frozen bar during backup/restore;
+        // the determinate bar keeps receiving values but stays hidden.
+        BackupProgressRing.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        ProgressBackup.Visibility = Visibility.Collapsed;
         ProgressBackup.Value = value;
+        LblProgressPercent.Text = value > 0 ? $"{value}%" : "Working...";
     }
 
     // ── Busy state / animations ───────────────────────────────────────────
@@ -1762,7 +1778,56 @@ public partial class MainWindow : Window
     }
 
     private void TabsMain_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        => AnimateSelectedTabContent();
+    {
+        AnimateSelectedTabContent();
+        MoveTabUnderline(animate: true);
+    }
+
+    /// <summary>
+    /// Sliding tab underline: ONE shared element repositions under the selected
+    /// header (200 ms ease-out) — no per-item indicator flicker.
+    /// </summary>
+    private void MoveTabUnderline(bool animate)
+    {
+        if (TabsMain.SelectedItem is not TabItem item)
+        {
+            return;
+        }
+
+        try
+        {
+            var rect = item.TransformToAncestor(TabsMain)
+                .TransformBounds(new Rect(0, 0, item.ActualWidth, item.ActualHeight));
+            var targetX = rect.X + 6;
+            var targetWidth = Math.Max(40, rect.Width - 12);
+            Canvas.SetTop(TabUnderline, rect.Bottom - 2.5);
+
+            if (!animate || !IsLoaded)
+            {
+                Canvas.SetLeft(TabUnderline, targetX);
+                TabUnderline.Width = targetWidth;
+                return;
+            }
+
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            TabUnderline.BeginAnimation(
+                Canvas.LeftProperty,
+                new DoubleAnimation(Canvas.GetLeft(TabUnderline), targetX, TimeSpan.FromMilliseconds(200))
+                {
+                    EasingFunction = ease
+                });
+            TabUnderline.BeginAnimation(
+                WidthProperty,
+                new DoubleAnimation(TabUnderline.Width, targetWidth, TimeSpan.FromMilliseconds(200))
+                {
+                    EasingFunction = ease
+                });
+        }
+        catch
+        {
+            // Cosmetic only — never break tab switching over underline geometry.
+        }
+    }
 
     private void OverviewScroll_SizeChanged(object sender, SizeChangedEventArgs e)
         => SyncOverviewLogHeight();
@@ -1903,6 +1968,9 @@ public sealed class GameCardViewModel : INotifyPropertyChanged
     public string BadgeText { get => _badgeText; init => _badgeText = value; }
     public Brush BadgeBrush { get => _badgeBrush; init => _badgeBrush = value; }
     public ImageSource? Cover { get => _cover; init => _cover = value; }
+
+    /// <summary>Big single letter shown on the two-tone placeholder when no cover exists.</summary>
+    public string Initial => string.IsNullOrEmpty(Title) ? "?" : char.ToUpperInvariant(Title[0]).ToString();
 
     public bool IsSelected
     {

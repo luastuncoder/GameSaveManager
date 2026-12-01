@@ -56,7 +56,20 @@
             <GradientStop Color="#2C3852" Offset="0.5"/>
             <GradientStop Color="#22304A" Offset="1"/>
         </LinearGradientBrush>
+        <LinearGradientBrush x:Key="AccentGradientHoverBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#A6EB2E" Offset="0"/>
+            <GradientStop Color="#8FDB12" Offset="0.5"/>
+            <GradientStop Color="#6FB400" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="SteelGradientHoverBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#4C5E7E" Offset="0"/>
+            <GradientStop Color="#3A4A6B" Offset="0.5"/>
+            <GradientStop Color="#2C3D5E" Offset="1"/>
+        </LinearGradientBrush>
 
+        <!-- Display face: Chakra Petch (SIL OFL 1.1) — embedded TTFs, pack-URI loaded,
+             survives single-file publish (assembly resource stream, no file on disk). -->
+        <FontFamily x:Key="DisplayFontFamily">pack://application:,,,/Fonts/#Chakra Petch</FontFamily>
         <FontFamily x:Key="LauncherFontFamily">Segoe UI Variable Display, Segoe UI Variable Text, Segoe UI, Arial</FontFamily>
         <FontFamily x:Key="TerminalFontFamily">Cascadia Mono, Cascadia Code, Consolas</FontFamily>
 
@@ -74,11 +87,12 @@
         <DropShadowEffect x:Key="SteelGlowEffect" BlurRadius="12" ShadowDepth="0" Opacity="0.45" Color="#38BDF8"/>
 
         <!-- ═══════════════ Primary gaming action button (glowing accent gradient) ═══════════════ -->
-        <Style x:Key="GamingButtonStyle" TargetType="Button">
+                <Style x:Key="GamingButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource AccentGradientBrush}"/>
             <Setter Property="Foreground" Value="#0B0E14"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}"/>
             <Setter Property="Padding" Value="18,10"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -86,27 +100,31 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="9" Background="{TemplateBinding Background}"
-                                BorderBrush="#A8E63C" BorderThickness="1"
-                                RenderTransformOrigin="0.5,0.5">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="14" ShadowDepth="0" Opacity="0.55" Color="#76B900"/>
-                            </Border.Effect>
+                        <Border x:Name="Bd" ClipToBounds="True" RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <ScaleTransform x:Name="BdScale" ScaleX="1" ScaleY="1"/>
                             </Border.RenderTransform>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              Margin="{TemplateBinding Padding}"
-                                              RecognizesAccessKey="False"/>
+                            <Grid>
+                                <!-- Chamfered body (asymmetric cut bottom-right) — no pill corners -->
+                                <Path x:Name="Body" Fill="{TemplateBinding Background}" Stretch="Fill"
+                                      Data="M 0,0 L 1,0 L 1,0.72 L 0.88,1 L 0,1 Z"/>
+                                <!-- Accent edge: hover is a BRUSH SWAP, never an Effect animation -->
+                                <Rectangle x:Name="AccentEdge" Width="3" HorizontalAlignment="Left"
+                                           Fill="{DynamicResource AccentBrush}"/>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  RecognizesAccessKey="False"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
-                                <Setter TargetName="Bd" Property="Effect" Value="{x:Null}"/>
+                                <Setter TargetName="AccentEdge" Property="Fill" Value="{StaticResource BorderBrush}"/>
                                 <Setter Property="Foreground" Value="#5B6B84"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#C6F36B"/>
+                                <Setter TargetName="Body" Property="Fill" Value="{StaticResource AccentGradientHoverBrush}"/>
+                                <Setter TargetName="AccentEdge" Property="Fill" Value="{DynamicResource AccentHoverBrush}"/>
                             </Trigger>
                             <EventTrigger RoutedEvent="MouseEnter">
                                 <BeginStoryboard>
@@ -115,10 +133,6 @@
                                                          To="1.03" Duration="0:0:0.15"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="1.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                                         <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleY"
                                                          To="1.03" Duration="0:0:0.15"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="1.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Effect.BlurRadius"
-                                                         To="22" Duration="0:0:0.15"/>
-                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Effect.Opacity"
-                                                         To="0.85" Duration="0:0:0.15"/>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </EventTrigger>
@@ -129,10 +143,6 @@
                                                          To="1" Duration="0:0:0.15"/>
                                         <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleY"
                                                          To="1" Duration="0:0:0.15"/>
-                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Effect.BlurRadius"
-                                                         To="14" Duration="0:0:0.15"/>
-                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Effect.Opacity"
-                                                         To="0.55" Duration="0:0:0.15"/>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </EventTrigger>
@@ -161,35 +171,36 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <!-- ═══════════════ Secondary gaming button (sleek steel-blue) ═══════════════ -->
-        <Style x:Key="SteelButtonStyle" TargetType="Button" BasedOn="{StaticResource GamingButtonStyle}">
+<!-- ═══════════════ Secondary gaming button (sleek steel-blue) ═══════════════ -->
+                <Style x:Key="SteelButtonStyle" TargetType="Button" BasedOn="{StaticResource GamingButtonStyle}">
             <Setter Property="Background" Value="{StaticResource SteelGradientBrush}"/>
             <Setter Property="Foreground" Value="#DCE7F5"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="9" Background="{TemplateBinding Background}"
-                                BorderBrush="#4E6A94" BorderThickness="1"
-                                RenderTransformOrigin="0.5,0.5">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="12" ShadowDepth="0" Opacity="0.45" Color="#38BDF8"/>
-                            </Border.Effect>
+                        <Border x:Name="Bd" ClipToBounds="True" RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <ScaleTransform x:Name="BdScale" ScaleX="1" ScaleY="1"/>
                             </Border.RenderTransform>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              Margin="{TemplateBinding Padding}"
-                                              RecognizesAccessKey="False"/>
+                            <Grid>
+                                <Path x:Name="Body" Fill="{TemplateBinding Background}" Stretch="Fill"
+                                      Data="M 0,0 L 1,0 L 1,0.72 L 0.88,1 L 0,1 Z"/>
+                                <Rectangle x:Name="AccentEdge" Width="3" HorizontalAlignment="Left"
+                                           Fill="{StaticResource InfoBrush}"/>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  RecognizesAccessKey="False"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
-                                <Setter TargetName="Bd" Property="Effect" Value="{x:Null}"/>
+                                <Setter TargetName="AccentEdge" Property="Fill" Value="{StaticResource BorderBrush}"/>
                                 <Setter Property="Foreground" Value="#5B6B84"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#6FA8DC"/>
+                                <Setter TargetName="Body" Property="Fill" Value="{StaticResource SteelGradientHoverBrush}"/>
+                                <Setter TargetName="AccentEdge" Property="Fill" Value="#6FA8DC"/>
                             </Trigger>
                             <EventTrigger RoutedEvent="MouseEnter">
                                 <BeginStoryboard>
@@ -198,10 +209,6 @@
                                                          To="1.03" Duration="0:0:0.15"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="1.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                                         <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleY"
                                                          To="1.03" Duration="0:0:0.15"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="1.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Effect.BlurRadius"
-                                                         To="20" Duration="0:0:0.15"/>
-                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Effect.Opacity"
-                                                         To="0.7" Duration="0:0:0.15"/>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </EventTrigger>
@@ -212,10 +219,6 @@
                                                          To="1" Duration="0:0:0.15"/>
                                         <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleY"
                                                          To="1" Duration="0:0:0.15"/>
-                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Effect.BlurRadius"
-                                                         To="12" Duration="0:0:0.15"/>
-                                        <DoubleAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="Effect.Opacity"
-                                                         To="0.45" Duration="0:0:0.15"/>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </EventTrigger>
@@ -244,8 +247,119 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <!-- ═══════════════ Compact dark button (secondary actions) ═══════════════ -->
+        <!-- ═══════════════ Primary CTA: chamfered gaming button + idle shimmer sweep ═══════════════ -->
+        <Style x:Key="BackupNowButtonStyle" TargetType="Button" BasedOn="{StaticResource GamingButtonStyle}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" ClipToBounds="True" RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="BdScale" ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
+                            <Grid>
+                                <Path x:Name="Body" Fill="{TemplateBinding Background}" Stretch="Fill"
+                                      Data="M 0,0 L 1,0 L 1,0.72 L 0.88,1 L 0,1 Z"/>
+                                <Rectangle x:Name="AccentEdge" Width="3" HorizontalAlignment="Left"
+                                           Fill="{DynamicResource AccentBrush}"/>
+                                <!-- Idle shimmer sweep: transform+opacity keyframes, 250ms sweep then rest -->
+                                <Rectangle x:Name="Shimmer" Width="36" HorizontalAlignment="Left"
+                                           VerticalAlignment="Stretch" IsHitTestVisible="False" Opacity="0">
+                                    <Rectangle.RenderTransform>
+                                        <TransformGroup>
+                                            <SkewTransform AngleX="24" AngleY="0"/>
+                                            <TranslateTransform x:Name="ShimmerMove" X="-80"/>
+                                        </TransformGroup>
+                                    </Rectangle.RenderTransform>
+                                    <Rectangle.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#00FFFFFF" Offset="0"/>
+                                            <GradientStop Color="#66FFFFFF" Offset="0.5"/>
+                                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  RecognizesAccessKey="False"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                                <Setter TargetName="AccentEdge" Property="Fill" Value="{StaticResource BorderBrush}"/>
+                                <Setter Property="Foreground" Value="#5B6B84"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Body" Property="Fill" Value="{StaticResource AccentGradientHoverBrush}"/>
+                                <Setter TargetName="AccentEdge" Property="Fill" Value="{DynamicResource AccentHoverBrush}"/>
+                            </Trigger>
+                            <EventTrigger RoutedEvent="Loaded">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ShimmerMove"
+                                                                       Storyboard.TargetProperty="X"
+                                                                       RepeatBehavior="Forever">
+                                            <LinearDoubleKeyFrame Value="-80" KeyTime="0:0:0"/>
+                                            <LinearDoubleKeyFrame Value="360" KeyTime="0:0:0.25"/>
+                                            <DiscreteDoubleKeyFrame Value="-80" KeyTime="0:0:5"/>
+                                        </DoubleAnimationUsingKeyFrames>
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Shimmer"
+                                                                       Storyboard.TargetProperty="Opacity"
+                                                                       RepeatBehavior="Forever">
+                                            <LinearDoubleKeyFrame Value="0" KeyTime="0:0:0"/>
+                                            <LinearDoubleKeyFrame Value="0.5" KeyTime="0:0:0.12"/>
+                                            <LinearDoubleKeyFrame Value="0" KeyTime="0:0:0.25"/>
+                                            <DiscreteDoubleKeyFrame Value="0" KeyTime="0:0:5"/>
+                                        </DoubleAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                            <EventTrigger RoutedEvent="MouseEnter">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.03" Duration="0:0:0.15"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="1.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1.03" Duration="0:0:0.15"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="1.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                            <EventTrigger RoutedEvent="MouseLeave">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1" Duration="0:0:0.15"/>
+                                        <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1" Duration="0:0:0.15"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                            <EventTrigger RoutedEvent="PreviewMouseLeftButtonDown">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="0.97" Duration="0:0:0.08"/>
+                                        <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="0.97" Duration="0:0:0.08"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                            <EventTrigger RoutedEvent="PreviewMouseLeftButtonUp">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.03" Duration="0:0:0.15"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="1.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="BdScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1.03" Duration="0:0:0.15"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="1.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+<!-- ═══════════════ Compact dark button (secondary actions) ═══════════════ -->
         <Style x:Key="CompactButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource CardElevatedBrush}"/>
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
@@ -256,7 +370,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="7" Background="{TemplateBinding Background}"
+                        <Border x:Name="Bd" CornerRadius="3,3,8,3" Background="{TemplateBinding Background}"
                                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                               Margin="{TemplateBinding Padding}"
@@ -424,12 +538,7 @@
                                 <Setter TargetName="Hint" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                <Setter TargetName="Bd" Property="Effect">
-                                    <Setter.Value>
-                                        <DropShadowEffect BlurRadius="8" ShadowDepth="0" Opacity="0.35" Color="#76B900"/>
-                                    </Setter.Value>
-                                </Setter>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{StaticResource DisabledBrush}"/>
@@ -563,27 +672,26 @@
             </Setter>
         </Style>
 
-        <Style x:Key="LauncherTabItemStyle" TargetType="TabItem">
+                <Style x:Key="LauncherTabItemStyle" TargetType="TabItem">
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
                         <Grid Margin="4,6,4,0">
-                            <Border x:Name="Bd" Background="Transparent" CornerRadius="7,7,0,0" Padding="16,9">
+                            <Border x:Name="Bd" Background="Transparent" CornerRadius="2,2,0,0" Padding="16,9">
                                 <ContentPresenter ContentSource="Header" RecognizesAccessKey="False"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <Rectangle x:Name="Underline" Height="3" Fill="{StaticResource AccentBrush}"
-                                       VerticalAlignment="Bottom" RadiusX="1.5" RadiusY="1.5" Opacity="0"/>
+                            <!-- Selected underline is the SHARED sliding TabUnderline element (MainWindow) -->
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardElevatedBrush}"/>
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                                <Setter TargetName="Underline" Property="Opacity" Value="1"/>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>

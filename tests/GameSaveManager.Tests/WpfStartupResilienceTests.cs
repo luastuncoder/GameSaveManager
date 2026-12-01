@@ -229,7 +229,7 @@ public sealed class WpfStartupResilienceTests
     {
         // Cards: every trimming label binds a ToolTip with the full text.
         var templateStart = MainWindowXaml.IndexOf("x:Name=\"GameCardsList\"", StringComparison.Ordinal);
-        var templateRegion = MainWindowXaml[templateStart..Math.Min(MainWindowXaml.Length, templateStart + 10000)];
+        var templateRegion = MainWindowXaml[templateStart..Math.Min(MainWindowXaml.Length, templateStart + 15000)];
         Assert.Contains("TextTrimming=\"CharacterEllipsis\"", templateRegion, StringComparison.Ordinal);
         Assert.Contains("ToolTip=\"{Binding Title}\"", templateRegion, StringComparison.Ordinal);
         Assert.Contains("ToolTip=\"{Binding Status}\"", templateRegion, StringComparison.Ordinal);

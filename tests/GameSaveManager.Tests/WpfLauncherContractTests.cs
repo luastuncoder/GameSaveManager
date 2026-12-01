@@ -137,16 +137,19 @@ public sealed class WpfLauncherContractTests
     {
         Assert.Contains("TextTrimming=\"CharacterEllipsis\"", MainWindowXaml, StringComparison.Ordinal);
 
-        // Card DataTemplate: 48x48 cover, untruncated-with-ellipsis title, status badge
+        // Card DataTemplate (cover-first, Steam library pattern): full-bleed cover,
+        // gradient overlay with trimmed title + status, badge, notched corner.
         var templateStart = MainWindowXaml.IndexOf("x:Name=\"GameCardsList\"", StringComparison.Ordinal);
         Assert.True(templateStart >= 0);
-        var templateRegion = MainWindowXaml[templateStart..Math.Min(MainWindowXaml.Length, templateStart + 9000)];
-        Assert.Contains("Width=\"48\"", templateRegion, StringComparison.Ordinal);
-        Assert.Contains("Height=\"48\"", templateRegion, StringComparison.Ordinal);
+        var templateRegion = MainWindowXaml[templateStart..Math.Min(MainWindowXaml.Length, templateStart + 14000)];
+        Assert.Contains("UniformToFill", templateRegion, StringComparison.Ordinal);
+        Assert.Contains("CoverPlaceholder", templateRegion, StringComparison.Ordinal);
         Assert.Contains("StatusBadge", templateRegion, StringComparison.Ordinal);
+        Assert.Contains("TextTrimming=\"CharacterEllipsis\"", templateRegion, StringComparison.Ordinal);
 
-        // Hover lift: 150ms storyboard on the card container
+        // Hover lift: 150ms storyboards on the card container (scale + translate).
         Assert.Matches("(?s)Duration=\"0:0:0.15\"", templateRegion);
+        Assert.Contains("CardLift", templateRegion, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -159,14 +162,29 @@ public sealed class WpfLauncherContractTests
         Assert.Contains("Storyboard", AppXaml, StringComparison.Ordinal);
         Assert.Contains("DoubleAnimation", AppXaml, StringComparison.Ordinal);
 
-        // Infinite loops are allowed ONLY for status/loading indicators (pulse dot),
-        // never for decorative elements.
+        // Infinite loops are allowed ONLY for status/loading/ambient CTA indicators
+        // (pulse dot, progress ring spin, BACKUP NOW shimmer sweep) — never as
+        // generic decoration. Each loop must carry its functional marker.
+        var allowedLoopMarkers = new[] { "Pulse", "RingSpin", "Shimmer" };
         foreach (var storyboard in ExtractAllStoryboards(AppXaml))
         {
             if (storyboard.Contains("Forever", StringComparison.Ordinal))
             {
-                Assert.Contains("Pulse", storyboard, StringComparison.Ordinal);
+                Assert.True(allowedLoopMarkers.Any(storyboard.Contains),
+                    "Storyboard loops Forever without a functional indicator marker: "
+                    + storyboard[..Math.Min(120, storyboard.Length)]);
             }
+        }
+
+        // Motion rules: transforms + opacity ONLY — Effect.* is never animated
+        // (hover glow is a brush swap, not an effect tween).
+        Assert.DoesNotContain("Effect.BlurRadius", AppXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Effect.Opacity", AppXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("TargetProperty=\"Effect.", AppXaml, StringComparison.Ordinal);
+        foreach (var file in AllAppXamlFiles)
+        {
+            var source = File.ReadAllText(file, Encoding.UTF8);
+            Assert.DoesNotContain("TargetProperty=\"Effect.", source, StringComparison.Ordinal);
         }
     }
 
@@ -177,6 +195,10 @@ public sealed class WpfLauncherContractTests
         Assert.Contains("ProgressBar", MainWindowXaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"AutoBackupPulseDot\"", MainWindowXaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"AutoBackupPill\"", MainWindowXaml, StringComparison.Ordinal);
+        // The determinate bar is superseded by a spinning ring during operations.
+        Assert.Contains("x:Name=\"BackupProgressRing\"", MainWindowXaml, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"RingSpin\"", MainWindowXaml, StringComparison.Ordinal);
+        Assert.Contains("LblProgressPercent", MainWindowCs, StringComparison.Ordinal);
     }
 
     [Fact]
